@@ -1,3 +1,9 @@
+## Unreleased
+
+### Changed
+
+- Compatible with next major release of nRF Connect for Desktop.
+
 ## 1.16.0 - 2026-11-26
 
 ### Added
