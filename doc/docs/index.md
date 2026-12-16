@@ -16,6 +16,7 @@ After installing and opening the app from nRF Connect for Desktop, connect your 
 - nRF9160 DK
 - nRF9151 SMA DK
 - nRF9151 DK
+- nRF9251 DK
 - nRF7002 DK
 - nRF54LV10 DK
 - nRF54LC10 DK
