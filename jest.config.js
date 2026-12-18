@@ -4,11 +4,5 @@
  * SPDX-License-Identifier: LicenseRef-Nordic-4-Clause
  */
 
-const sharedConfig =
+module.exports =
     require('@nordicsemiconductor/pc-nrfconnect-shared/config/jest.config')();
-
-module.exports = {
-    ...sharedConfig,
-    testEnvironment:
-        '<rootDir>/src/features/flows/nRF54L15/evaluate/test/fetchEnvironment.js',
-};
