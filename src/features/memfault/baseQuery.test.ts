@@ -39,7 +39,6 @@ const memfaultRequest: ApiRequest = {
     url: '/organizations',
     auth: 'memfaultToken',
     errorMessage: MESSAGE,
-    needsReply: true,
 };
 const idTokenRequest: ApiRequest = {
     url: `${MYNORDIC_BASE}/me`,
@@ -51,7 +50,6 @@ const openRequest: ApiRequest = {
     url: '/quickstart/crash-report?device_serial=SN1',
     auth: 'none',
     errorMessage: MESSAGE,
-    needsReply: true,
 };
 
 let server: FakeServer;
@@ -147,72 +145,26 @@ describe('request', () => {
 });
 
 describe('reply', () => {
-    it('is returned completely', async () => {
-        const body = { status: 'waiting', crash: null };
-        server.reply('crashReport', { body });
-
-        expect(await run(openRequest)).toEqual({ data: body });
-    });
-
-    it.each([
-        'application/json',
-        'application/json; charset=utf-8',
-        'application/problem+json',
-        'Application/JSON',
-        null,
-    ])('may have the content type %s', async contentType => {
-        server.reply('crashReport', { body: '{"a":1}', contentType });
-
-        expect(await run(openRequest)).toEqual({ data: { a: 1 } });
-    });
-
-    it.each(['text/plain', 'text/html', 'application/jsonp'])(
-        'is a text for the content type %s',
+    it.each(['application/json', 'text/html', null])(
+        'is parsed as JSON for the content type %s',
         async contentType => {
             server.reply('crashReport', { body: '{"a":1}', contentType });
 
-            expect(await run(openRequest)).toEqual({ data: '{"a":1}' });
+            expect(await run(openRequest)).toEqual({ data: { a: 1 } });
         },
     );
 
-    it.each(emptySuccesses)(
-        'succeeds on %s if it is not needed',
-        async (_, reply) => {
-            server.reply('provision', reply);
-
-            expect(await run(idTokenRequest)).toEqual({ data: null });
-        },
-    );
-
-    it('fails on an empty body without content type if it is needed', async () => {
-        server.reply('crashReport', { status: 200 });
-
-        expect((await run(openRequest)).error?.name).toBe('SyntaxError');
-    });
-
-    it.each(['application/json', null])(
-        'fails on invalid JSON with the content type %s',
-        async contentType => {
-            server.reply('crashReport', { body: '<html>', contentType });
-
-            expect((await run(openRequest)).error?.name).toBe('SyntaxError');
-        },
-    );
-
-    it('may have any content type if it is not needed', async () => {
-        server.reply('provision', { body: '<html>' });
+    it.each(emptySuccesses)('succeeds on %s', async (_, reply) => {
+        server.reply('provision', reply);
 
         expect((await run(idTokenRequest)).error).toBeUndefined();
     });
 
-    it.each([[{}], [{ data: null }], [{ data: [] }], [null]])(
-        'is not checked for its content: %j',
-        async body => {
-            server.reply('crashReport', { body });
+    it('fails if it is not JSON', async () => {
+        server.reply('crashReport', { body: '<html>' });
 
-            expect(await run(openRequest)).toEqual({ data: body });
-        },
-    );
+        expect((await run(openRequest)).error?.name).toBe('SyntaxError');
+    });
 });
 
 describe('failure', () => {
@@ -367,12 +319,26 @@ describe('Memfault token', () => {
         store.dispatch(setAccessToken('stored'));
         server.reply('organizations', { status: 401 }, { body: { data: [] } });
 
-        expect(await run(memfaultRequest)).toEqual({ data: { data: [] } });
+        expect(await run(memfaultRequest)).toEqual({
+            data: { data: [] },
+        });
         expect(authorizations()).toEqual([
             ['organizations', 'Bearer stored'],
             ['token', 'Bearer id-token'],
             ['organizations', 'Bearer fresh-token'],
         ]);
+        expect(storedToken()).toBe('fresh-token');
+    });
+
+    it('is refreshed on a 401 which is not JSON', async () => {
+        store.dispatch(setAccessToken('stored'));
+        server.reply(
+            'organizations',
+            { status: 401, body: '<html>' },
+            { body: { data: [] } },
+        );
+
+        expect((await run(memfaultRequest)).error).toBeUndefined();
         expect(storedToken()).toBe('fresh-token');
     });
 
@@ -408,8 +374,8 @@ describe('Memfault token', () => {
 
     it.each([
         ...refreshFailures,
-        ['an empty body', { status: 200 }, 'JSON'] as const,
-        ['a text', { body: '<html>' }, 'received text'] as const,
+        ['an empty body', { status: 200 }, 'null'] as const,
+        ['a web page', { body: '<html>' }, 'JSON'] as const,
     ])(
         'leads to an error if it cannot be refreshed: %s',
         async (_, reply, detail) => {

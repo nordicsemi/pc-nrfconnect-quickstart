@@ -69,6 +69,34 @@ const errorOf = async (request: Promise<unknown>) => {
     return String(error);
 };
 
+const dataRequests = [
+    ['organizations', getOrganizations, { data: [] }],
+    ['projects', () => store.dispatch(fetchProjects('org-a')), { data: [] }],
+    [
+        'projectKey',
+        () => store.dispatch(fetchProjectKey(project)),
+        { data: [{ token: 'key' }] },
+    ],
+    [
+        'uploadUrl',
+        () => store.dispatch(requestSymbolUploadUrl(project)),
+        { data: { upload_url: UPLOAD_URL, token: 'token' } },
+    ],
+    ['crashReport', () => getCrashReport(), { status: 'waiting', crash: null }],
+] as const;
+
+it.each(dataRequests)(
+    'JSON is accepted with any content type: %s',
+    async (route, send, body) => {
+        server.reply(route, {
+            body: JSON.stringify(body),
+            contentType: 'text/plain',
+        });
+
+        await expect(send()).resolves.toBeDefined();
+    },
+);
+
 describe('errors', () => {
     it('have the same names as before', async () => {
         server.reply('organizations', { status: 500 });
@@ -105,18 +133,12 @@ describe('errors', () => {
         );
     });
 
-    it.each([
-        ['organizations', getOrganizations],
-        ['projects', () => store.dispatch(fetchProjects('org-a'))],
-        ['projectKey', () => store.dispatch(fetchProjectKey(project))],
-        ['uploadUrl', () => store.dispatch(requestSymbolUploadUrl(project))],
-        ['crashReport', () => getCrashReport()],
-    ] as const)('tell if %s is a text', async (route, send) => {
+    it.each(dataRequests)('tell if %s is a web page', async (route, send) => {
         jest.spyOn(console, 'error').mockImplementation();
         server.reply(route, { body: '<html>' });
 
         expect(await errorOf(send())).toContain(
-            'Error: Expected an object, but received text',
+            'SyntaxError: Unexpected token',
         );
     });
 

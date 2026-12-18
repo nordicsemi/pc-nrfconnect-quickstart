@@ -9,13 +9,7 @@ import { type AnyAction, type ThunkAction } from '@reduxjs/toolkit';
 import { createApi } from '@reduxjs/toolkit/query/react';
 
 import { type AppThunk, type RootState } from '../../app/store';
-import {
-    type ApiError,
-    asObject,
-    baseQuery,
-    MYNORDIC_BASE,
-    toError,
-} from './baseQuery';
+import { type ApiError, baseQuery, MYNORDIC_BASE, toError } from './baseQuery';
 import {
     type CrashFrame,
     type CrashReport,
@@ -85,12 +79,8 @@ export const memfaultApi = createApi({
                 url: '/organizations',
                 auth: 'memfaultToken',
                 errorMessage: 'Failed to fetch organizations',
-                needsReply: true,
             }),
-            transformResponse: (reply: unknown) => {
-                const { data } = asObject<{ data: Organization[] }>(reply);
-                return data;
-            },
+            transformResponse: ({ data }: { data: Organization[] }) => data,
         }),
 
         getProjects: builder.mutation<Project[], string>({
@@ -98,12 +88,8 @@ export const memfaultApi = createApi({
                 url: projectsUrl(orgSlug),
                 auth: 'memfaultToken',
                 errorMessage: 'Failed to fetch projects',
-                needsReply: true,
             }),
-            transformResponse: (reply: unknown) => {
-                const { data } = asObject<{ data: Project[] }>(reply);
-                return data;
-            },
+            transformResponse: ({ data }: { data: Project[] }) => data,
         }),
 
         getProjectKey: builder.mutation<string, ProjectId>({
@@ -112,15 +98,12 @@ export const memfaultApi = createApi({
                     url: `${projectUrl(project)}/data-routes`,
                     auth: 'memfaultToken',
                     errorMessage: 'Failed to fetch project key',
-                    needsReply: true,
                 });
                 if (reply.error) {
                     return { error: reply.error };
                 }
 
-                const { data } = asObject<{ data: { token: string }[] }>(
-                    reply.data,
-                );
+                const { data } = reply.data as { data: { token: string }[] };
                 const token = data[0]?.token;
                 return token
                     ? { data: token }
@@ -161,17 +144,13 @@ export const memfaultApi = createApi({
                 method: 'POST',
                 auth: 'memfaultToken',
                 errorMessage: 'Failed to request upload URL',
-                needsReply: true,
                 body: {},
             }),
-            transformResponse: (reply: unknown) => {
-                const {
-                    data: { upload_url: uploadUrl, token: uploadToken },
-                } = asObject<{ data: { upload_url: string; token: string } }>(
-                    reply,
-                );
-                return { uploadUrl, uploadToken };
-            },
+            transformResponse: ({
+                data,
+            }: {
+                data: { upload_url: string; token: string };
+            }) => ({ uploadUrl: data.upload_url, uploadToken: data.token }),
         }),
 
         uploadSymbolBinary: builder.mutation<
@@ -235,16 +214,13 @@ export const memfaultApi = createApi({
                     auth: 'none',
                     errorName: 'Error',
                     errorMessage: CRASH_REPORT_ERROR,
-                    needsReply: true,
                 });
                 if (reply.error) {
                     return fail(reply.error);
                 }
 
                 try {
-                    const { status, crash } = asObject<CrashReportReply>(
-                        reply.data,
-                    );
+                    const { status, crash } = reply.data as CrashReportReply;
                     return {
                         data: { status, crash: crash ? mapCrash(crash) : null },
                     };

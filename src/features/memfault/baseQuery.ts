@@ -21,22 +21,13 @@ export const MYNORDIC_BASE = 'https://api.memfault.com/mynordic';
 
 export interface ApiRequest
     extends Pick<FetchArgs, 'method' | 'headers' | 'body'> {
-    /** Relative to the Memfault API, unless it is an absolute URL. */
     url: string;
     auth: 'none' | 'idToken' | 'memfaultToken';
-    /** The error for an unsuccessful status, which is added to the message. */
     errorMessage: string;
     errorName?: string;
-    /** Error statuses which count as success. */
     acceptedStatuses?: number[];
-    /**
-     * If true, the reply is parsed according to its content type, so it may be
-     * an object or a text. If false, the reply is ignored.
-     */
-    needsReply?: boolean;
 }
 
-/** A plain object, because errors in the store should be serializable. */
 export interface ApiError {
     name: string;
     message: string;
@@ -81,30 +72,6 @@ const parseException = (text: string) => {
         : new RequestError('Error', text);
 };
 
-const JSON_CONTENT_TYPE = /^application\/([\w.-]+\+)?json\b/i;
-
-// Without a content type the reply is treated as JSON
-const parseByContentType = async (response: Response): Promise<unknown> => {
-    const contentType = response.headers.get('Content-Type');
-    const text = await response.text();
-    return !contentType || JSON_CONTENT_TYPE.test(contentType)
-        ? JSON.parse(text)
-        : text;
-};
-
-/**
- * For requests which cannot do anything with a text
- *
- * @param {unknown} reply the reply as returned by the base query
- * @returns {object} the same reply
- */
-export const asObject = <T>(reply: unknown): T => {
-    if (typeof reply === 'string') {
-        throw new Error('Expected an object, but received text');
-    }
-    return reply as T;
-};
-
 const fetchQuery = fetchBaseQuery({ baseUrl: API_BASE });
 
 const send = async (
@@ -113,7 +80,6 @@ const send = async (
         errorMessage,
         errorName = 'HttpError',
         acceptedStatuses = [],
-        needsReply = false,
         headers,
         ...request
     }: ApiRequest,
@@ -129,11 +95,6 @@ const send = async (
                     ? {}
                     : { Authorization: `Bearer ${token}` }),
             },
-            // Must be set here, RTK 1.9.3 ignores it as a global option
-            responseHandler: response =>
-                needsReply && response.ok
-                    ? parseByContentType(response)
-                    : Promise.resolve(null),
             validateStatus: ({ ok, status }) =>
                 ok || acceptedStatuses.includes(status),
         },
@@ -142,13 +103,16 @@ const send = async (
     );
 
     if (error) {
-        throw typeof error.status === 'number'
-            ? new RequestError(
-                  errorName,
-                  `${errorMessage} (${error.status})`,
-                  error.status,
-              )
-            : parseException(error.error);
+        // RTK parses before it checks the status, so an error reply which is not
+        // JSON, e.g. XML from the file storage, arrives as a PARSING_ERROR
+        const status =
+            error.status === 'PARSING_ERROR' && error.originalStatus >= 400
+                ? error.originalStatus
+                : error.status;
+
+        throw typeof status === 'number'
+            ? new RequestError(errorName, `${errorMessage} (${status})`, status)
+            : parseException((error as { error: string }).error);
     }
     return data;
 };
@@ -171,13 +135,10 @@ const refreshMemfaultToken = async (api: BaseQueryApi) => {
             method: 'POST',
             auth: 'idToken',
             errorMessage: 'Failed to obtain Memfault access token',
-            needsReply: true,
         },
         api,
     );
-    const { access_token: accessToken } = asObject<{ access_token: string }>(
-        reply,
-    );
+    const { access_token: accessToken } = reply as { access_token: string };
 
     api.dispatch(setAccessToken(accessToken));
     return accessToken;

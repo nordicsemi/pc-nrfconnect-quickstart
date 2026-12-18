@@ -67,12 +67,6 @@ export const refreshFailures: Case[] = [
 export const exactFailures: [string, Reply | Error, string, string][] = [
     ['network failure', networkError(), 'TypeError', 'Failed to fetch'],
     [
-        'empty body',
-        { status: 200 },
-        'SyntaxError',
-        'Unexpected end of JSON input',
-    ],
-    [
         'truncated JSON',
         { body: '{"data":', contentType: 'application/json' },
         'SyntaxError',

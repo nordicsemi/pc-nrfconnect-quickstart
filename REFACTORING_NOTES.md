@@ -44,15 +44,6 @@ which the launcher uses in its own `app:debug` script. (Not tried yet)
   use the signed-in session. Use a test account if possible, and quit the app
   afterwards.
 
-## Intended change
-
-- Replies are parsed according to their content type: JSON if it is JSON or
-  missing, text otherwise. Before, the content type was ignored and all replies
-  were parsed as JSON. All replies we need today are objects, so a text still
-  leads to an error for these requests, only with a different message.
-- JSON with a wrong content type is a bug of the server and has to be fixed
-  there.
-
 ## Unavoidable differences
 
 Users do not notice these, they only concern the log and the error reports:
