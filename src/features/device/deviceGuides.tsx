@@ -7,7 +7,7 @@
 import React from 'react';
 import { deviceInfo } from '@nordicsemiconductor/pc-nrfconnect-shared';
 import { type NrfutilDevice } from '@nordicsemiconductor/pc-nrfconnect-shared/nrfutil/device';
-import path from 'path';
+import path from 'node:path';
 
 export const getFirmwareFolder = () =>
     path.resolve(__dirname, '..', 'resources', 'devices', 'firmware');

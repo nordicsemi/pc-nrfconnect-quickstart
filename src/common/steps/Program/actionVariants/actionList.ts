@@ -9,7 +9,7 @@ import {
     logger,
 } from '@nordicsemiconductor/pc-nrfconnect-shared';
 import { NrfutilDeviceLib } from '@nordicsemiconductor/pc-nrfconnect-shared/nrfutil/device';
-import path from 'path';
+import path from 'node:path';
 import semver from 'semver';
 
 import { alwaysProgramMwfNoATCheck } from '../../../../app/devOptions';

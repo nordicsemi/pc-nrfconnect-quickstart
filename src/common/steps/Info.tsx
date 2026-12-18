@@ -6,7 +6,7 @@
 
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
-import path from 'path';
+import path from 'node:path';
 
 import { getImageFolder } from '../../features/device/deviceGuides';
 import { Back } from '../Back';

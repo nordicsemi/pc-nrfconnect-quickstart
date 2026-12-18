@@ -5,8 +5,8 @@
  */
 
 import { app } from '@electron/remote';
-import { existsSync } from 'fs';
-import { dirname, join } from 'path';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 import { type AppDispatch } from '../../../app/store';
 import { setIsVsCodeInstalled } from './developSlice';

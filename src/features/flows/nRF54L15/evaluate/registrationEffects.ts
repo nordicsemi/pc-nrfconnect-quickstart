@@ -9,8 +9,8 @@ import {
     logger,
 } from '@nordicsemiconductor/pc-nrfconnect-shared';
 import describeError from '@nordicsemiconductor/pc-nrfconnect-shared/src/logging/describeError';
-import fs from 'fs';
-import path from 'path';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import { type AppThunk } from '../../../../app/store';
 import { getFirmwareFolder } from '../../../device/deviceGuides';

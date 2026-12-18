@@ -5,7 +5,7 @@
  */
 
 import { getModule } from '@nordicsemiconductor/pc-nrfconnect-shared/nrfutil';
-import path from 'path';
+import path from 'node:path';
 import semver from 'semver';
 
 import { type AppThunk } from '../../../app/store';
