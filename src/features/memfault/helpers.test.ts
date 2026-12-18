@@ -4,9 +4,9 @@
  * SPDX-License-Identifier: LicenseRef-Nordic-4-Clause
  */
 
-import { toError } from './helpers';
+import { describeFetchError } from './helpers';
 
-describe('toError', () => {
+describe('describeFetchError', () => {
     it.each([
         ['a status', { status: 500, data: null }, 'Failed (500)'],
         [
@@ -39,24 +39,7 @@ describe('toError', () => {
             { status: 'CUSTOM_ERROR', error: 'No session' },
             'Failed: No session',
         ],
-        [
-            'an exception',
-            { name: 'TypeError', message: 'x is null' },
-            'Failed: TypeError: x is null',
-        ],
     ] as const)('describes %s', (_, error, message) => {
-        const result = toError('Failed', error);
-
-        expect(result).toBeInstanceOf(Error);
-        expect(result.message).toBe(message);
-    });
-
-    it('keeps an AbortError recognizable', () => {
-        const error = toError('Failed', {
-            name: 'AbortError',
-            message: 'Aborted',
-        });
-
-        expect(error.name).toBe('AbortError');
+        expect(describeFetchError('Failed', error)).toBe(message);
     });
 });

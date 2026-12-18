@@ -4,16 +4,12 @@
  * SPDX-License-Identifier: LicenseRef-Nordic-4-Clause
  */
 
+import { type SerializedError } from '@reduxjs/toolkit';
+
 import { createStore } from '../../app/store';
+import { crashReportApi } from './crashReportApi';
 import { getFinishedCrash } from './helpers';
-import {
-    endMemfaultSession,
-    fetchCrashReport,
-    fetchProjectKey,
-    memfaultApi,
-    requestSymbolUploadUrl,
-    uploadSymbolBinary,
-} from './memfaultApi';
+import { endMemfaultSession, memfaultApi } from './memfaultApi';
 import { getAccessToken, setAccessToken } from './memfaultSlice';
 import { resetFakeAuth } from './test/fakeAuth';
 import {
@@ -50,42 +46,50 @@ afterEach(() => {
     expect(server.unexpected).toEqual([]);
 });
 
-const { getOrganizations: organizationsQuery, getProjects } =
-    memfaultApi.endpoints;
+const { endpoints } = memfaultApi;
 const getOrganizations = () =>
-    store.dispatch(organizationsQuery.initiate()).unwrap();
-const getProjectKey = () => store.dispatch(fetchProjectKey(project));
-const getCrashReport = (signal?: AbortSignal) =>
-    store.dispatch(fetchCrashReport('SN1', signal));
+    store.dispatch(endpoints.getOrganizations.initiate()).unwrap();
+const getProjectKey = () =>
+    store.dispatch(endpoints.getProjectKey.initiate(project)).unwrap();
+const getCrashReport = () =>
+    store
+        .dispatch(crashReportApi.endpoints.getCrashReport.initiate('SN1'))
+        .unwrap();
+const requestUploadUrl = () =>
+    store.dispatch(endpoints.requestSymbolUploadUrl.initiate(project)).unwrap();
 const upload = () =>
-    store.dispatch(
-        uploadSymbolBinary({
-            uploadUrl: UPLOAD_URL,
-            bytes: new Uint8Array([1, 2]),
-        }),
-    );
+    store
+        .dispatch(
+            endpoints.uploadSymbolBinary.initiate({
+                uploadUrl: UPLOAD_URL,
+                bytes: new Uint8Array([1, 2]),
+            }),
+        )
+        .unwrap();
 
-const errorOf = async (request: Promise<unknown>) => {
-    const error = await request.catch(e => e);
-    expect(error).toBeInstanceOf(Error);
-    return String(error);
-};
+const errorOf = (request: Promise<unknown>) =>
+    request.then(
+        () => {
+            throw new Error('Expected an error');
+        },
+        (error: SerializedError) => error,
+    );
 
 const dataRequests = [
     ['projectKey', getProjectKey, { data: [{ token: 'key' }] }],
     [
         'uploadUrl',
-        () => store.dispatch(requestSymbolUploadUrl(project)),
+        requestUploadUrl,
         { data: { upload_url: UPLOAD_URL, token: 'token' } },
     ],
-    ['crashReport', () => getCrashReport(), { status: 'waiting', crash: null }],
+    ['crashReport', getCrashReport, { status: 'waiting', crash: null }],
 ] as const;
 
 it.each([
     ['organizations', getOrganizations, { data: [] }],
     [
         'projects',
-        () => store.dispatch(getProjects.initiate('org-a')).unwrap(),
+        () => store.dispatch(endpoints.getProjects.initiate('org-a')).unwrap(),
         { data: [] },
     ],
     ...dataRequests,
@@ -107,22 +111,22 @@ describe('errors', () => {
         server.reply('uploadFile', { status: 403, body: '<Error/>' });
         server.reply('projectKey', { body: { data: [] } });
 
-        expect(
-            await errorOf(store.dispatch(requestSymbolUploadUrl(project))),
-        ).toBe('Error: Failed to request upload URL (500)');
-        expect(await errorOf(upload())).toBe(
-            'Error: Failed to upload symbol file (403)',
-        );
-        expect(await errorOf(getProjectKey())).toBe(
-            'Error: Failed to fetch project key: No project key found for this project',
-        );
+        expect(await errorOf(requestUploadUrl())).toEqual({
+            message: 'Failed to request upload URL (500)',
+        });
+        expect(await errorOf(upload())).toEqual({
+            message: 'Failed to upload symbol file (403)',
+        });
+        expect(await errorOf(getProjectKey())).toEqual({
+            message:
+                'Failed to fetch project key: No project key found for this project',
+        });
     });
 
     it.each(dataRequests)('tell if %s is a web page', async (route, send) => {
-        jest.spyOn(console, 'error').mockImplementation();
         server.reply(route, { body: '<html>' });
 
-        expect(await errorOf(send())).toContain(
+        expect((await errorOf(send())).message).toContain(
             'SyntaxError: Unexpected token',
         );
     });
@@ -131,9 +135,7 @@ describe('errors', () => {
         jest.spyOn(console, 'error').mockImplementation();
         server.reply('crashReport', { body: null });
 
-        expect(await errorOf(getCrashReport())).toContain(
-            'Error: Failed to fetch crash report from the cloud: TypeError: ',
-        );
+        expect((await errorOf(getCrashReport())).name).toBe('TypeError');
     });
 });
 
@@ -170,38 +172,16 @@ describe('crash report', () => {
         expect(getFinishedCrash({ status, crash })).toEqual(expected);
         expect(getFinishedCrash({ status, crash: null })).toBeNull();
     });
-
-    it('is not affected by a signal which is aborted later', async () => {
-        const controller = new AbortController();
-        const report = await getCrashReport(controller.signal);
-        controller.abort();
-
-        expect(report).toEqual({ status: 'waiting', crash: null });
-    });
-
-    it('can be aborted right after the start', async () => {
-        server.reply('crashReport', deferred<Reply>().promise);
-        const controller = new AbortController();
-        const error = getCrashReport(controller.signal).catch(e => e);
-        controller.abort();
-
-        expect(await error).toHaveProperty('name', 'AbortError');
-    });
 });
 
 describe('store', () => {
-    it('keeps no results, errors and files of thunks', async () => {
-        server.reply('crashReport', { status: 500 });
-        const before = store.getState().memfaultApi;
-
-        await getProjectKey();
+    it('does not keep uploaded files', async () => {
         await upload();
-        await errorOf(getCrashReport());
 
-        const { queries, mutations } = store.getState().memfaultApi;
-        expect(queries).toEqual({});
-        expect(mutations).toEqual({});
-        expect(store.getState().memfaultApi.provided).toEqual(before.provided);
+        const { mutations } = store.getState().memfaultApi;
+        expect(Object.values(mutations)).toEqual([
+            expect.not.objectContaining({ originalArgs: expect.anything() }),
+        ]);
     });
 
     it('gives each of two simultaneous requests its own reply', async () => {

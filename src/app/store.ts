@@ -19,6 +19,7 @@ import steps from '../common/steps/stepReducers';
 import device from '../features/device/deviceSlice';
 import flowProgress from '../features/flow/flowSlice';
 import flows from '../features/flows/reducers';
+import { crashReportApi } from '../features/memfault/crashReportApi';
 import { memfaultApi } from '../features/memfault/memfaultApi';
 import memfault from '../features/memfault/memfaultSlice';
 
@@ -34,6 +35,7 @@ export const createStore = () =>
             flows,
             memfault,
             [memfaultApi.reducerPath]: memfaultApi.reducer,
+            [crashReportApi.reducerPath]: crashReportApi.reducer,
         },
         devTools: {
             maxAge: ifBuiltForDevelopment(100),
@@ -42,7 +44,7 @@ export const createStore = () =>
         middleware: getDefaultMiddleware =>
             getDefaultMiddleware({
                 serializableCheck: false,
-            }).concat(memfaultApi.middleware),
+            }).concat(memfaultApi.middleware, crashReportApi.middleware),
     });
 
 export const store = createStore();

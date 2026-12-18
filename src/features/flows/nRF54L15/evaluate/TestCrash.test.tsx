@@ -7,6 +7,7 @@
 import React from 'react';
 import { act, fireEvent, screen } from '@testing-library/react';
 
+import { endMemfaultSession } from '../../../memfault/memfaultApi';
 import {
     conflict,
     failures,
@@ -57,6 +58,7 @@ const NEW = '2026-12-01T10:05:00Z';
 const PREPARING = 'Synchronising with the cloud...';
 const WAITING = 'Waiting for a crash report';
 const TOO_LONG = 'This is taking longer than expected.';
+const INSTRUCTIONS = 'Your device will fault, reboot, and disconnect';
 
 const frame = (index: number) => ({
     index,
@@ -99,13 +101,19 @@ afterEach(() => {
     teardownWorld(server);
 });
 
+// No user acts in the same moment in which something else happened. RTK Query
+// needs that moment to remove replies which are not used anymore.
+const passAMoment = () => act(() => jest.advanceTimersByTimeAsync(1));
+
 const open = async () => {
+    await passAMoment();
     const view = renderWithStore(<TestCrash vComIndex={VCOM_INDEX} />, store);
     await settle();
     return view;
 };
 
 const click = async (name: string) => {
+    await passAMoment();
     fireEvent.click(button(name));
     await settle();
 };
@@ -167,6 +175,9 @@ describe('baseline', () => {
         await open();
 
         expect(screen.getByText(PREPARING)).toBeInTheDocument();
+        expect(
+            screen.queryByText(INSTRUCTIONS, { exact: false }),
+        ).not.toBeInTheDocument();
         expect(button('Continue')).toBeDisabled();
         expect(server.requests).toHaveLength(1);
         expect(server.requests[0].url).toContain('device_serial=MFLT1');
@@ -175,6 +186,9 @@ describe('baseline', () => {
         await settle();
 
         expect(screen.queryByText(PREPARING)).not.toBeInTheDocument();
+        expect(
+            screen.getByText(INSTRUCTIONS, { exact: false }),
+        ).toBeInTheDocument();
         expectWaiting();
     });
 
@@ -337,6 +351,72 @@ describe('polling', () => {
         await settle();
         await expectPolling();
     });
+
+    it('starts right after the baseline', async () => {
+        await open();
+
+        expect(requestCount()).toBe(2);
+    });
+
+    it('waits 5 seconds after each reply', async () => {
+        const reply = deferred<Reply>();
+        await open();
+        await wait(POLL_INTERVAL);
+        server.reply('crashReport', reply.promise, nothing);
+        await wait(POLL_INTERVAL);
+        await wait(3_000);
+        reply.resolve(nothing);
+        await settle();
+        const before = requestCount();
+
+        await wait(POLL_INTERVAL - 1);
+        expect(requestCount()).toBe(before);
+
+        await wait(1);
+        expect(requestCount()).toBe(before + 1);
+    });
+
+    it('continues if the session ends', async () => {
+        server.reply('crashReport', oldCrash);
+        await open();
+        await wait(POLL_INTERVAL);
+        act(() => {
+            store.dispatch(endMemfaultSession());
+        });
+        await settle();
+
+        expectWaiting();
+        expect(getCrashReportBaselineDate(store.getState())).toBe(OLD);
+        await expectPolling();
+
+        server.reply('crashReport', newCrash);
+        await wait(POLL_INTERVAL);
+
+        expectCrashShown();
+        expect(errorReports()).toEqual([]);
+    });
+
+    it('continues with the new serial number if it changes', async () => {
+        await open();
+        await wait(POLL_INTERVAL);
+        act(() => {
+            store.dispatch(
+                setDeviceInfo({ ...deviceInfo, serialNumber: 'MFLT2' }),
+            );
+        });
+        await settle();
+        const before = requestCount();
+        await wait(2 * POLL_INTERVAL);
+
+        expect(
+            server.requests
+                .slice(before)
+                .map(({ url }) =>
+                    new URL(url).searchParams.get('device_serial'),
+                ),
+        ).toEqual(['MFLT2', 'MFLT2']);
+        expectWaiting();
+    });
 });
 
 describe.each([
@@ -362,12 +442,17 @@ describe.each([
         },
     );
 
-    it.each(unusableReplies)('shows an error on %s', async (_, reply) => {
+    // Documents the current behaviour, see REFACTORING_NOTES.md
+    it.each(unusableReplies)('shows an error on %s', async (name, reply) => {
         server.reply('crashReport', ...before, reply);
         await open();
         await wait(POLL_INTERVAL);
 
-        expectErrorScreen('Failed to fetch crash report from the cloud');
+        expectErrorScreen(
+            name === 'invalid JSON'
+                ? 'Failed to fetch crash report from the cloud'
+                : 'Cannot destructure property',
+        );
         expect(errorReports()).toHaveLength(1);
         await expectNoPolling();
     });
@@ -474,6 +559,70 @@ describe('waiting for a long time', () => {
 
         expect(notice()).toBeInTheDocument();
     });
+
+    it('offers a Skip which works', async () => {
+        await open();
+        await wait(60_000);
+        await click('Skip');
+
+        expect(getSubStep(store.getState())).toBe(CloudSubStep.AUTHENTICATE);
+    });
+
+    it('does not show the notice while an error is shown', async () => {
+        server.reply('crashReport', nothing, { status: 500 });
+        await open();
+        await wait(70_000);
+
+        expectErrorScreen('(500)');
+        expect(notice()).not.toBeInTheDocument();
+    });
+
+    it('keeps the notice during an error and after Retry', async () => {
+        await open();
+        await wait(60_000);
+        server.reply('crashReport', { status: 500 }, nothing);
+        await wait(POLL_INTERVAL);
+
+        expectErrorScreen('(500)');
+        expect(notice()).toBeInTheDocument();
+
+        await click('Retry');
+
+        expectWaiting();
+        expect(notice()).toBeInTheDocument();
+        expect(button('Skip')).toBeEnabled();
+    });
+
+    it('also counts the time of reading the device information', async () => {
+        store.dispatch(setDeviceInfoFetching());
+        await open();
+        await wait(60_000);
+
+        expect(notice()).toBeInTheDocument();
+        expect(button('Skip')).toBeEnabled();
+        expect(button('Continue')).toBeDisabled();
+    });
+
+    it('also counts the time of preparing the baseline', async () => {
+        server.reply('crashReport', deferred<Reply>().promise);
+        await open();
+        await wait(60_000);
+
+        expect(screen.getByText(PREPARING)).toBeInTheDocument();
+        expect(notice()).toBeInTheDocument();
+        expect(requestCount()).toBe(1);
+    });
+
+    it('starts again after returning', async () => {
+        const view = await open();
+        await wait(60_000);
+        view.unmount();
+        await open();
+
+        expect(notice()).not.toBeInTheDocument();
+        await wait(60_000);
+        expect(notice()).toBeInTheDocument();
+    });
 });
 
 describe('navigation', () => {
@@ -513,6 +662,15 @@ describe('navigation', () => {
         expect(errorReports()).toEqual([]);
     });
 
+    it('leaving removes the replies from the store', async () => {
+        const view = await open();
+        await wait(POLL_INTERVAL);
+        view.unmount();
+        await wait(1);
+
+        expect(store.getState().crashReportApi.queries).toEqual({});
+    });
+
     it('returning keeps the baseline', async () => {
         server.reply('crashReport', oldCrash);
         const view = await open();
@@ -524,6 +682,61 @@ describe('navigation', () => {
         expect(getCrashReportBaselineDate(store.getState())).toBe(OLD);
         expectCrashShown();
     });
+
+    it('returning while the baseline is loading starts again', async () => {
+        const lateReply = deferred<Reply>();
+        server.reply('crashReport', lateReply.promise, oldCrash);
+        const view = await open();
+        view.unmount();
+        await open();
+
+        expect(getCrashReportBaselineDate(store.getState())).toBe(OLD);
+
+        lateReply.resolve(newCrash);
+        await settle();
+
+        expectWaiting();
+        expect(getCrashReportBaselineDate(store.getState())).toBe(OLD);
+        await expectPolling();
+    });
+
+    it('a late reply for the previous device is ignored', async () => {
+        const lateReply = deferred<Reply>();
+        server.reply('crashReport', lateReply.promise, nothing);
+        const view = await open();
+        view.unmount();
+        store.dispatch(reset());
+        store.dispatch(setDeviceInfo({ ...deviceInfo, serialNumber: 'MFLT2' }));
+        await open();
+        lateReply.resolve(newCrash);
+        await settle();
+
+        expectWaiting();
+        expect(getCrashReportBaselineDate(store.getState())).toBeNull();
+        expect(getCrashReport(store.getState())).toBeUndefined();
+    });
+
+    it.each([
+        ['baseline', [] as Reply[], undefined],
+        ['later poll', [oldCrash], OLD],
+    ])(
+        'returning after the %s failed tries again',
+        async (_, before, baseline) => {
+            server.reply('crashReport', ...before, { status: 500 });
+            const view = await open();
+            await wait(POLL_INTERVAL);
+            expectErrorScreen('(500)');
+            expect(getCrashReportBaselineDate(store.getState())).toBe(baseline);
+            view.unmount();
+            server.reply('crashReport', oldCrash);
+            await open();
+
+            expectWaiting();
+            expect(getCrashReportBaselineDate(store.getState())).toBe(OLD);
+            expect(errorReports()).toHaveLength(1);
+            await expectPolling();
+        },
+    );
 
     it('returning after a crash shows it without requests', async () => {
         server.reply('crashReport', oldCrash, newCrash);
@@ -594,5 +807,21 @@ describe('device information', () => {
 
         expect(readDeviceInfo).toHaveBeenCalledTimes(1);
         expectWaiting();
+    });
+
+    it('cannot be skipped after a failure if there is a crash', async () => {
+        server.reply('crashReport', nothing, newCrash);
+        await open();
+        await wait(POLL_INTERVAL);
+        act(() => {
+            store.dispatch(setDeviceInfoError('No reply from the device'));
+        });
+
+        expect(
+            screen.getByText('No reply from the device'),
+        ).toBeInTheDocument();
+        expect(button('Retry')).toBeEnabled();
+        expect(queryButton('Skip')).not.toBeInTheDocument();
+        expect(queryButton('Continue')).not.toBeInTheDocument();
     });
 });

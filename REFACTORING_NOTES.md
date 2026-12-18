@@ -46,20 +46,24 @@ which the launcher uses in its own `app:debug` script. (Not tried yet)
 
 ## Intended changes
 
-- Errors are those of RTK Query, and `toError` describes them where they leave
-  it. So every text now starts with what failed, also for network errors, e.g.
-  `Failed to fetch projects: TypeError: Failed to fetch`, and with `Error:`
-  instead of `HttpError:`.
+- The base query describes errors, using the `errorMessage` of each request. So
+  every text now starts with what failed, also for network errors, e.g.
+  `Failed to fetch projects: TypeError: Failed to fetch`, and no longer with
+  `HttpError:`.
 - A 401 for a Memfault token which was only just fetched is shown as an error.
   Before, one more token was fetched and the request was sent again.
 - Organizations and projects are queries, which `Authenticate.tsx` uses through
   hooks. They are cached, and loaded again if the screen was closed for more
   than a minute. While the projects are loading, the organization can already be
   changed. Retry repeats only the request which failed.
-- Errors on the Authenticate screen are shown without the context which is only
-  meant for the report. The report always says `Authenticate / connect`, also
-  after switching the organization.
+- Failed requests are shown without the context which is only meant for the
+  report. On the Authenticate screen, the report always says
+  `Authenticate / connect`, also after switching the organization.
 - Signing in clears the old session before the sign-in instead of after it.
+- Waiting for a crash uses `pollingInterval`. Leaving the screen no longer
+  aborts the running request, but its reply is ignored. Crash reports have their
+  own API, because `resetApiState` stops polling and RTK Query 1.9.3 does not
+  start it again for components which are still shown.
 - The registration does not need a stored access token, because the base query
   fetches a missing one.
 
@@ -67,22 +71,16 @@ which the launcher uses in its own `app:debug` script. (Not tried yet)
 
 Users do not notice these, they only concern the log and the error reports:
 
-- The stack trace of a failed request ends in `asThunk`, not in the function
-  which sent the request. RTK Query returns errors as plain objects, so a new
-  `Error` has to be created.
+- The stack trace of a failed request ends in `reportEvaluateError`, not in the
+  function which sent the request. RTK Query returns errors as plain objects, so
+  a new `Error` has to be created.
 - If a reply lacks an expected field or is a text instead of an object, RTK
   Query logs an additional message about an unhandled error.
 
 ## TODO: use more of RTK Query
 
-Only the requests themselves use RTK Query. These parts were left out, because
-they change the behaviour. They also solve most of the problems listed below.
+This was left out, because it changes the behaviour.
 
-- [ ] `TestCrash.tsx`: turn `getCrashReport` into a query and use
-      `pollingInterval` instead of the polling loop in `crashReportEffects.ts`.
-      Set `keepUnusedDataFor: 0`, ignore results while `isFetching`, and skip
-      the query after an error, because RTK Query continues polling after
-      errors.
 - [ ] Combine the three requests for uploading symbols into one endpoint.
 
 ## TODO: session
@@ -107,12 +105,12 @@ they change the behaviour. They also solve most of the problems listed below.
 
 ## TODO: error texts
 
-- [ ] `reportEvaluateError` changes the message of the error, so users see
-      internal context like
-      `Error: [Device registration / register] Device registration failed (500)`.
-- [ ] Replies without the expected fields lead to texts like
-      `TypeError: Cannot read properties of undefined`. They should be a proper
-      error. RTK Query also logs them as unhandled errors.
+- [ ] `reportEvaluateError` changes the message of an `Error`, so for errors
+      other than failed requests users see internal context like
+      `Error: [Device registration / validate] Missing device serial number`.
+- [ ] Empty replies and replies without the expected fields lead to texts like
+      `Cannot read properties of undefined`, which do not tell what failed. They
+      should be a proper error. RTK Query also logs them as unhandled errors.
 
 ## Tests
 

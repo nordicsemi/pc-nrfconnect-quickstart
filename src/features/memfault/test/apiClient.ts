@@ -7,25 +7,13 @@
 import fs from 'node:fs';
 
 import { createStore } from '../../../app/store';
-import { getFinishedCrash, toError } from '../helpers';
-import {
-    fetchCrashReport,
-    fetchProjectKey,
-    finalizeSymbolFile,
-    memfaultApi,
-    postRegisterDevice,
-    requestSymbolUploadUrl,
-    uploadSymbolBinary,
-} from '../memfaultApi';
+import { crashReportApi } from '../crashReportApi';
+import { getFinishedCrash } from '../helpers';
+import { memfaultApi } from '../memfaultApi';
 import { setAccessToken } from '../memfaultSlice';
 import { type RegisterDeviceParams, type SoftwareVersion } from '../types';
 
 const { endpoints } = memfaultApi;
-
-const failWith =
-    (message: string) => (error: Parameters<typeof toError>[1]) => {
-        throw toError(message, error);
-    };
 
 /**
  * The only place where the unit tests touch the implementation of the API. When
@@ -42,30 +30,33 @@ export const createApiClient = (accessToken?: string) => {
 
     return {
         getOrganizations: async () => {
-            await dispatch(endpoints.provisionAccount.initiate())
-                .unwrap()
-                .catch(failWith('Failed to obtain your Memfault account'));
-            return dispatch(endpoints.getOrganizations.initiate())
-                .unwrap()
-                .catch(failWith('Failed to fetch organizations'));
+            await dispatch(endpoints.provisionAccount.initiate()).unwrap();
+            return dispatch(endpoints.getOrganizations.initiate()).unwrap();
         },
 
         // Each call sends a request
         getProjects: (orgSlug: string) =>
             dispatch(
                 endpoints.getProjects.initiate(orgSlug, { forceRefetch: true }),
-            )
-                .unwrap()
-                .catch(failWith('Failed to fetch projects')),
+            ).unwrap(),
 
         getProjectKey: (orgSlug: string, projectSlug: string) =>
-            dispatch(fetchProjectKey({ orgSlug, projectSlug })),
+            dispatch(
+                endpoints.getProjectKey.initiate({ orgSlug, projectSlug }),
+            ).unwrap(),
 
         registerDevice: (
             orgSlug: string,
             projectSlug: string,
             params: RegisterDeviceParams,
-        ) => dispatch(postRegisterDevice({ orgSlug, projectSlug, ...params })),
+        ) =>
+            dispatch(
+                endpoints.registerDevice.initiate({
+                    orgSlug,
+                    projectSlug,
+                    ...params,
+                }),
+            ).unwrap(),
 
         uploadSymbols: async (
             orgSlug: string,
@@ -76,21 +67,25 @@ export const createApiClient = (accessToken?: string) => {
             const project = { orgSlug, projectSlug };
             const bytes = await fs.promises.readFile(elfPath);
             const { uploadUrl, uploadToken } = await dispatch(
-                requestSymbolUploadUrl(project),
-            );
-            await dispatch(uploadSymbolBinary({ uploadUrl, bytes }));
+                endpoints.requestSymbolUploadUrl.initiate(project),
+            ).unwrap();
             await dispatch(
-                finalizeSymbolFile({
+                endpoints.uploadSymbolBinary.initiate({ uploadUrl, bytes }),
+            ).unwrap();
+            await dispatch(
+                endpoints.finalizeSymbolFile.initiate({
                     ...project,
                     uploadToken,
                     softwareVersion,
                 }),
-            );
+            ).unwrap();
         },
 
         // Returns the date of the newest finished crash
         getCrashBaseline: async (deviceSerial: string) => {
-            const report = await dispatch(fetchCrashReport(deviceSerial));
+            const report = await dispatch(
+                crashReportApi.endpoints.getCrashReport.initiate(deviceSerial),
+            ).unwrap();
             return getFinishedCrash(report)?.capturedDate ?? null;
         },
     };

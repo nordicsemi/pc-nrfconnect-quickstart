@@ -4,16 +4,18 @@
  * SPDX-License-Identifier: LicenseRef-Nordic-4-Clause
  */
 
-import { type AnyAction, type ThunkAction } from '@reduxjs/toolkit';
 import {
     type FetchArgs,
     type FetchBaseQueryError,
 } from '@reduxjs/toolkit/query/react';
 
-import { type RootState } from '../../app/store';
-
-export interface ApiRequest extends FetchArgs {
+export interface AuthRequest extends FetchArgs {
     auth: 'none' | 'idToken' | 'memfaultToken';
+}
+
+export interface ApiRequest extends AuthRequest {
+    /** What failed, if the request fails */
+    errorMessage: string;
 }
 
 export type Result<T = unknown> =
@@ -87,16 +89,4 @@ export interface CrashReportReply {
 export interface CrashReportResult {
     status: CrashReportReply['status'];
     crash: CrashReport | null;
-}
-
-export interface Endpoint<Arg, Data> {
-    initiate: (
-        arg: Arg,
-        options: { track: boolean },
-    ) => ThunkAction<
-        { unwrap: () => Promise<Data>; abort: () => void },
-        RootState,
-        unknown,
-        AnyAction
-    >;
 }

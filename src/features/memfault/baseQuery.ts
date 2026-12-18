@@ -14,9 +14,14 @@ import {
 } from '@reduxjs/toolkit/query/react';
 
 import { type RootState } from '../../app/store';
-import { customError, describeFetchError, getHttpStatus } from './helpers';
+import {
+    customError,
+    describeFetchError,
+    getHttpStatus,
+    withErrorMessage,
+} from './helpers';
 import { getAccessToken, setAccessToken } from './memfaultSlice';
-import { type ApiRequest, type Result } from './types';
+import { type AuthRequest, type Result } from './types';
 
 const API_BASE = 'https://api.memfault.com/api/v0';
 export const MYNORDIC_BASE = 'https://api.memfault.com/mynordic';
@@ -80,11 +85,10 @@ const sendWithMemfaultToken = async (request: FetchArgs, api: BaseQueryApi) => {
     return isRejected ? refreshAndSend(request, api) : result;
 };
 
-export const baseQuery: BaseQueryFn<
-    ApiRequest,
-    unknown,
-    FetchBaseQueryError
-> = ({ auth: requestAuth, ...request }, api) => {
+const authQuery: BaseQueryFn<AuthRequest, unknown, FetchBaseQueryError> = (
+    { auth: requestAuth, ...request },
+    api,
+) => {
     switch (requestAuth) {
         case 'none':
             return fetchQuery(request, api, {});
@@ -94,3 +98,5 @@ export const baseQuery: BaseQueryFn<
             return sendWithMemfaultToken(request, api);
     }
 };
+
+export const baseQuery = withErrorMessage(authQuery);

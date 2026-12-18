@@ -5,30 +5,20 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import {
-    IssueBox,
-    NoticeBox,
-    Spinner,
-    useStopwatch,
-} from '@nordicsemiconductor/pc-nrfconnect-shared';
-import describeError from '@nordicsemiconductor/pc-nrfconnect-shared/src/logging/describeError';
+import { IssueBox, NoticeBox } from '@nordicsemiconductor/pc-nrfconnect-shared';
 
 import { useAppDispatch, useAppSelector } from '../../../../app/store';
-import { Back } from '../../../../common/Back';
 import Main from '../../../../common/Main';
-import { Next, Skip } from '../../../../common/Next';
 import {
     getCrashReport,
     getCrashReportBaselineDate,
     getDeviceInfo,
-    nextSubStep,
-    prevSubStep,
-    setCrashReport,
-    setCrashReportBaselineDate,
 } from './cloudEvaluateSlice';
-import { fetchCrashBaseline, pollForNewCrash } from './crashReportEffects';
 import { fetchDeviceInfo } from './deviceInfoEffects';
-import { reportEvaluateError } from './reportError';
+import Loading from './Loading';
+import SubStepFooter from './SubStepFooter';
+import CrashDetails from './testCrash/CrashDetails';
+import WaitForCrash from './testCrash/WaitForCrash';
 
 const TIMEOUT_MS = 60000;
 
@@ -38,97 +28,32 @@ export default ({ vComIndex }: { vComIndex: number }) => {
     const crashReportBaselineDate = useAppSelector(getCrashReportBaselineDate);
     const crashReport = useAppSelector(getCrashReport);
     const [error, setError] = useState<string>();
-
-    const { reset, pause, start, time } = useStopwatch({
-        autoStart: !crashReport,
-        resolution: TIMEOUT_MS,
-    });
-
     const [takingTooLong, setTakingTooLong] = useState(false);
 
+    const isUnfinished = !crashReport && !error;
+
     useEffect(() => {
-        if (time >= TIMEOUT_MS) {
-            setTakingTooLong(true);
-        }
-    }, [time]);
+        if (!isUnfinished) return undefined;
+
+        const timer = setTimeout(() => setTakingTooLong(true), TIMEOUT_MS);
+        return () => clearTimeout(timer);
+    }, [isUnfinished]);
 
     const serialNumber =
         deviceInfo.status === 'success' ? deviceInfo.serialNumber : undefined;
 
-    useEffect(() => {
-        if (!serialNumber || crashReport || error) {
-            return undefined;
-        }
-
-        const controller = new AbortController();
-
-        if (crashReportBaselineDate === undefined) {
-            // First establish the baseline: whatever crash exists now is old.
-            dispatch(fetchCrashBaseline(serialNumber, controller.signal))
-                .then(b => dispatch(setCrashReportBaselineDate(b)))
-                .catch(e => {
-                    pause();
-                    if ((e as Error).name === 'AbortError') {
-                        return;
-                    }
-                    reportEvaluateError('Test crash', e, 'fetch-baseline');
-                    setError(describeError(e));
-                });
-        } else {
-            dispatch(
-                pollForNewCrash(
-                    serialNumber,
-                    crashReportBaselineDate,
-                    controller.signal,
-                ),
-            )
-                .then(crash => {
-                    dispatch(setCrashReport(crash));
-                })
-                .catch(e => {
-                    if ((e as Error).name === 'AbortError') {
-                        return;
-                    }
-                    reportEvaluateError('Test crash', e, 'poll-crash');
-                    setError(describeError(e));
-                })
-                .finally(() => {
-                    pause();
-                });
-        }
-
-        return () => {
-            console.log('TestCrash: aborting fetch/poll for crash report');
-            controller.abort();
-        };
-        // Once the baseline is established the effect re-runs and starts polling for a new crash.
-    }, [
-        dispatch,
-        serialNumber,
-        crashReport,
-        error,
-        crashReportBaselineDate,
-        reset,
-        pause,
-    ]);
-
-    useEffect(() => {
-        if (!error) {
-            start(0);
-        }
-    }, [error, start]);
-
     const preparingBaseline =
         deviceInfo.status === 'success' &&
         crashReportBaselineDate === undefined &&
-        !crashReport &&
-        !error;
+        isUnfinished;
 
-    const waitingForCrash =
-        deviceInfo.status === 'success' &&
-        crashReportBaselineDate !== undefined &&
-        !crashReport &&
-        !error;
+    const getRetry = () => {
+        if (error) return () => setError(undefined);
+        if (deviceInfo.status === 'error') {
+            return () => dispatch(fetchDeviceInfo(vComIndex));
+        }
+    };
+    const retry = getRetry();
 
     return (
         <Main>
@@ -154,31 +79,14 @@ export default ({ vComIndex }: { vComIndex: number }) => {
                     )}
 
                     {deviceInfo.status === 'loading' && (
-                        <div className="tw-flex tw-flex-row tw-items-center tw-gap-3">
-                            <Spinner size="sm" />
-                            <span className="tw-text-xs">
-                                Reading device information…
-                            </span>
-                        </div>
+                        <Loading label="Reading device information…" />
                     )}
 
-                    {preparingBaseline && (
-                        <div className="tw-flex tw-flex-row tw-items-center tw-gap-3">
-                            <Spinner size="sm" />
-                            <span className="tw-text-xs">
-                                Synchronising with the cloud...
-                            </span>
-                        </div>
-                    )}
-
-                    {waitingForCrash && (
-                        <div className="tw-flex tw-flex-row tw-items-center tw-gap-3">
-                            <Spinner size="sm" />
-                            <span className="tw-text-xs">
-                                Waiting for a crash report from the device. It
-                                may take a few moments…
-                            </span>
-                        </div>
+                    {serialNumber && isUnfinished && (
+                        <WaitForCrash
+                            deviceSerial={serialNumber}
+                            onError={setError}
+                        />
                     )}
 
                     {!crashReport && takingTooLong && (
@@ -219,68 +127,14 @@ export default ({ vComIndex }: { vComIndex: number }) => {
                         />
                     )}
 
-                    {crashReport && (
-                        <div className="tw-flex tw-flex-col tw-gap-2">
-                            <div className="tw-text-green-500">
-                                Information about your crash reached the cloud.
-                            </div>
-                            <div className="tw-flex tw-flex-col tw-border tw-border-gray-200">
-                                <div className="tw-border-b tw-border-gray-200 tw-bg-gray-50 tw-p-2">
-                                    <b>{crashReport.reason}</b> —{' '}
-                                    {crashReport.title}
-                                </div>
-                                <div className="tw-p-2 tw-ps-5">
-                                    <ul className="tw-flex tw-flex-col tw-gap-1 tw-text-sm">
-                                        {crashReport.frames.map(f => (
-                                            <li
-                                                key={f.index}
-                                                className="tw-text-xs"
-                                            >
-                                                #{f.index}&emsp;{f.function} (
-                                                {f.file}:{f.lineno})
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </div>
-                                <div className="tw-border-t tw-border-gray-200 tw-p-2 tw-text-xs tw-text-gray-500">
-                                    Captured at:{' '}
-                                    {new Date(
-                                        crashReport.capturedDate,
-                                    ).toLocaleString('en-US')}
-                                </div>
-                            </div>
-                        </div>
-                    )}
+                    {crashReport && <CrashDetails crashReport={crashReport} />}
                 </div>
             </Main.Content>
-            <Main.Footer>
-                <Back onClick={() => dispatch(prevSubStep())} />
-                {(error || deviceInfo.status === 'error' || takingTooLong) &&
-                    !crashReport && (
-                        <Skip
-                            label="Skip"
-                            onClick={() => dispatch(nextSubStep())}
-                        />
-                    )}
-
-                {error || deviceInfo.status === 'error' ? (
-                    <Next
-                        label="Retry"
-                        onClick={() => {
-                            if (error) {
-                                setError(undefined);
-                            } else {
-                                dispatch(fetchDeviceInfo(vComIndex));
-                            }
-                        }}
-                    />
-                ) : (
-                    <Next
-                        disabled={!crashReport || !!error}
-                        onClick={() => dispatch(nextSubStep())}
-                    />
-                )}
-            </Main.Footer>
+            <SubStepFooter
+                disabled={!crashReport}
+                onRetry={retry}
+                showSkip={(!!retry || takingTooLong) && !crashReport}
+            />
         </Main>
     );
 };

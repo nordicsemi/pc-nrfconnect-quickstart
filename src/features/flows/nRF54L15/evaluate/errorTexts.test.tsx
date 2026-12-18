@@ -56,17 +56,17 @@ afterEach(() => {
     teardownWorld(server);
 });
 
+// The context is only meant for the report, so it is not shown
 const expectTexts = async (
     element: React.ReactElement,
-    reported: string,
-    // The shown text contains the context which is only meant for the report
-    shown = `Error: ${reported}`,
+    context: string,
+    text: string,
 ) => {
     renderWithStore(element, store);
     await settle();
 
-    expect(screen.getByText(shown)).toBeInTheDocument();
-    expect(errorReports()).toEqual([reported]);
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(errorReports()).toEqual([`[${context}] ${text}`]);
 };
 
 const withReply = (route: RouteName) =>
@@ -88,7 +88,7 @@ describe.each([
 
         await expectTexts(
             <Authenticate />,
-            `[Authenticate / connect] ${message} (500)`,
+            'Authenticate / connect',
             `${message} (500)`,
         );
     });
@@ -98,7 +98,7 @@ describe.each([
 
         await expectTexts(
             <Authenticate />,
-            `[Authenticate / connect] ${message}: ${cause}`,
+            'Authenticate / connect',
             `${message}: ${cause}`,
         );
     });
@@ -110,7 +110,7 @@ describe('Authenticate: ID token', () => {
 
         await expectTexts(
             <Authenticate />,
-            '[Authenticate / connect] Failed to obtain your Memfault account: Expired',
+            'Authenticate / connect',
             'Failed to obtain your Memfault account: Expired',
         );
     });
@@ -120,7 +120,7 @@ describe('Authenticate: ID token', () => {
 
         await expectTexts(
             <Authenticate />,
-            '[Authenticate / connect] Failed to obtain your Memfault account: TypeError: No launcher',
+            'Authenticate / connect',
             'Failed to obtain your Memfault account: TypeError: No launcher',
         );
     });
@@ -145,7 +145,8 @@ describe.each([
 
         await expectTexts(
             <DeviceRegistration vComIndex={VCOM_INDEX} />,
-            `[Device registration / ${phase}] ${message} (500)`,
+            `Device registration / ${phase}`,
+            `${message} (500)`,
         );
     });
 
@@ -154,7 +155,8 @@ describe.each([
 
         await expectTexts(
             <DeviceRegistration vComIndex={VCOM_INDEX} />,
-            `[Device registration / ${phase}] ${message}: ${cause}`,
+            `Device registration / ${phase}`,
+            `${message}: ${cause}`,
         );
     });
 });
@@ -175,7 +177,8 @@ describe('TestCrash', () => {
 
             await expectTexts(
                 <TestCrash vComIndex={VCOM_INDEX} />,
-                `[Test crash / ${phase}] ${message} (500)`,
+                `Test crash / ${phase}`,
+                `${message} (500)`,
             );
         });
 
@@ -184,7 +187,8 @@ describe('TestCrash', () => {
 
             await expectTexts(
                 <TestCrash vComIndex={VCOM_INDEX} />,
-                `[Test crash / ${phase}] ${message}: ${cause}`,
+                `Test crash / ${phase}`,
+                `${message}: ${cause}`,
             );
         });
     });

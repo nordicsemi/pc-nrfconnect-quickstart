@@ -5,13 +5,16 @@
  */
 
 import { type SerializedError } from '@reduxjs/toolkit';
-import { type FetchBaseQueryError } from '@reduxjs/toolkit/query/react';
-
-import { type AppThunk } from '../../app/store';
 import {
+    type BaseQueryFn,
+    type FetchBaseQueryError,
+} from '@reduxjs/toolkit/query/react';
+
+import {
+    type ApiRequest,
+    type AuthRequest,
     type CrashReport,
     type CrashReportResult,
-    type Endpoint,
     type ProjectId,
     type RawCrash,
     type Result,
@@ -37,49 +40,30 @@ export const describeFetchError = (
         : `${message}: ${(error as { error: string }).error}`;
 };
 
-// RTK Query throws plain objects, but logging and telemetry need an `Error`
-export const toError = (
-    message: string,
-    error: FetchBaseQueryError | SerializedError,
-) => {
-    if ('status' in error) {
-        return new Error(describeFetchError(message, error));
-    }
-
-    const { name, message: cause } = error as SerializedError;
-
-    return name === 'AbortError'
-        ? new DOMException(cause, name)
-        : new Error(`${message}: ${name}: ${cause}`);
-};
-
 /**
- * Turns an endpoint into a thunk which returns the result or throws an `Error`
+ * Wraps a base query, so that its errors only consist of a message which tells
+ * what failed. Nobody else needs to know the structure of RTK errors.
  *
- * @param {Endpoint} endpoint an endpoint of the API
- * @param {string} errorMessage what failed, if the request fails
- * @returns {Function} creates the thunk from the argument of the endpoint and
- * optionally a signal to abort the request
+ * @param {BaseQueryFn} query the base query to wrap
+ * @returns {BaseQueryFn} a base query which needs an `errorMessage` per request
  */
-export const asThunk =
-    <Arg, Data>(endpoint: Endpoint<Arg, Data>, errorMessage: string) =>
-    (arg: Arg, signal?: AbortSignal): AppThunk<Promise<Data>> =>
-    async dispatch => {
-        signal?.throwIfAborted();
-
-        // Untracked, so that the store does not keep the result
-        const request = dispatch(endpoint.initiate(arg, { track: false }));
-        const abort = () => request.abort();
-        signal?.addEventListener('abort', abort, { once: true });
+export const withErrorMessage =
+    (
+        query: BaseQueryFn<AuthRequest, unknown, FetchBaseQueryError>,
+    ): BaseQueryFn<ApiRequest, unknown, SerializedError> =>
+    async ({ errorMessage, ...request }, api, options) => {
         try {
-            return await request.unwrap();
+            const { data, error } = await query(request, api, options);
+
+            return error
+                ? {
+                      error: {
+                          message: describeFetchError(errorMessage, error),
+                      },
+                  }
+                : { data };
         } catch (e) {
-            throw toError(
-                errorMessage,
-                e as FetchBaseQueryError | SerializedError,
-            );
-        } finally {
-            signal?.removeEventListener('abort', abort);
+            return { error: { message: `${errorMessage}: ${e}` } };
         }
     };
 
@@ -105,3 +89,6 @@ export const getFinishedCrash = ({
     crash,
 }: CrashReportResult): CrashReport | null =>
     status === 'processed' || status === 'symbolicated' ? crash : null;
+
+export const isNewerCrash = (crash: CrashReport, baseline: string | null) =>
+    baseline === null || Date.parse(crash.capturedDate) > Date.parse(baseline);

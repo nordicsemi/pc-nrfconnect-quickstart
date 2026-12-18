@@ -5,8 +5,10 @@
  */
 
 import React from 'react';
+import { telemetry } from '@nordicsemiconductor/pc-nrfconnect-shared';
 import { act, fireEvent, screen } from '@testing-library/react';
 
+import { setFlow } from '../../../flow/flowSlice';
 import {
     getAccessToken,
     setAccessToken,
@@ -423,6 +425,36 @@ describe('failures', () => {
         });
     });
 
+    it('Retry does not provision the account again if the organizations failed', async () => {
+        server.reply(
+            'organizations',
+            { status: 500 },
+            { body: { data: [] } },
+            { body: { data: [org('a')] } },
+        );
+        await open();
+        await click(button('Retry'));
+        expectErrorScreen('No organizations found for this account');
+        await click(button('Retry'));
+
+        expectReady();
+        expect(server.requestsTo('organizations')).toHaveLength(3);
+        expect(server.requestsTo('provision')).toHaveLength(1);
+    });
+
+    it('Retry does not load the organizations again if the projects failed', async () => {
+        server.reply(
+            'projects',
+            { status: 500 },
+            { body: { data: [project('a')] } },
+        );
+        await open();
+        await click(button('Retry'));
+
+        expect(server.requestsTo('projects')).toHaveLength(2);
+        expect(server.requestsTo('organizations')).toHaveLength(1);
+    });
+
     describe.each(['token', 'organizations', 'projects'] as const)(
         'unusable reply to %s',
         route => {
@@ -462,6 +494,52 @@ describe('failures', () => {
         expectErrorScreen('No session');
         expect(server.requests).toHaveLength(0);
         expect(errorReports()).toHaveLength(1);
+    });
+
+    it.each(['organizations', 'projects'] as const)(
+        'Retry shows that the %s are loading and reports the same error again',
+        async route => {
+            const reply = deferred<Reply>();
+            server.reply(route, { status: 500 }, reply.promise);
+            await open();
+            await click(button('Retry'));
+
+            expect(screen.getByText(LOADING)).toBeInTheDocument();
+            expect(button('Continue')).toBeDisabled();
+            expect(queryButton('Retry')).not.toBeInTheDocument();
+
+            reply.resolve({ status: 500 });
+            await settle();
+
+            expectErrorScreen('(500)');
+            expect(errorReports()).toHaveLength(2);
+        },
+    );
+
+    it.each(['organizations', 'projects'] as const)(
+        'the user can sign out if the %s failed',
+        async route => {
+            server.reply(route, { status: 500 });
+            await open();
+
+            expect(screen.getByText('Test User')).toBeInTheDocument();
+            expect(button('Sign out')).toBeEnabled();
+            expect(screen.queryByText('Project')).not.toBeInTheDocument();
+        },
+    );
+
+    it('returning after a failure tries again', async () => {
+        server.reply(
+            'projects',
+            { status: 500 },
+            { body: { data: [project('a')] } },
+        );
+        const view = await open();
+        view.unmount();
+        await open();
+
+        expectReady();
+        expect(selection()).toEqual(['org-a', 'project-a']);
     });
 
     it('can be skipped', async () => {
@@ -602,6 +680,12 @@ describe('switching the organization', () => {
         await dropdown('Organization').select('Org b');
 
         expect(button('Continue')).toBeDisabled();
+        expect(screen.getByText(LOADING)).toBeInTheDocument();
+        expect(dropdown('Organization')).toMatchObject({
+            selected: 'Org b',
+            items: ['Org a', 'Org b'],
+        });
+        expect(dropdown('Project').items).toEqual([]);
     });
 
     it('Retry loads the projects of the selected one', async () => {
@@ -755,6 +839,49 @@ describe('session', () => {
 
         expect(button('Signing out…')).toBeDisabled();
         expect(button('Continue')).toBeDisabled();
+        expect(screen.getByText('Test User')).toBeInTheDocument();
+        expect(screen.queryByText(LOADING)).not.toBeInTheDocument();
+        expect(screen.queryByText('Organization')).not.toBeInTheDocument();
+    });
+
+    it('sends telemetry for signing in and out', async () => {
+        // Each event is sent only once per step, so use a step of its own
+        store.dispatch(setFlow(['Telemetry test']));
+        setAuthStatus('signedOut');
+        signInWithLauncher();
+        signOutWithLauncher();
+        await open();
+        await click(signInButton());
+        await click(button('Sign out'));
+
+        expect(
+            jest
+                .mocked(telemetry.sendEvent)
+                .mock.calls.map(([name]) =>
+                    name.replace('Step Telemetry test - ', ''),
+                ),
+        ).toEqual([
+            'Authenticate - Signing in',
+            'Authenticate - Signed in',
+            'Authenticate - Signing out',
+            'Authenticate - Signed out',
+        ]);
+    });
+
+    it('removes the sign-in error when trying again', async () => {
+        setAuthStatus('signedOut');
+        auth.startSignIn.mockResolvedValueOnce({
+            status: false,
+            error: 'Sign-in failed',
+        });
+        await open();
+        await click(signInButton());
+        expect(screen.getByText('Sign-in failed')).toBeInTheDocument();
+
+        auth.startSignIn.mockReturnValue(new Promise(() => {}));
+        await click(signInButton());
+
+        expect(screen.queryByText('Sign-in failed')).not.toBeInTheDocument();
     });
 
     it('shows only the data of the next user', async () => {
