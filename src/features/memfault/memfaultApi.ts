@@ -133,7 +133,11 @@ export const memfaultApi = createApi({
                 softwareVersion?: SoftwareVersion;
             }
         >({
-            query: ({ uploadToken, softwareVersion, ...project }) => ({
+            query: ({
+                uploadToken,
+                softwareVersion: { version, softwareType } = {},
+                ...project
+            }) => ({
                 url: `${projectUrl(project)}/symbols`,
                 method: 'POST',
                 auth: 'memfaultToken',
@@ -141,15 +145,11 @@ export const memfaultApi = createApi({
                 validateStatus: ({ ok, status }) => ok || status === 409,
                 body: {
                     file: { token: uploadToken },
-                    ...(softwareVersion?.version ||
-                    softwareVersion?.softwareType
-                        ? {
-                              software_version: {
-                                  version: softwareVersion.version,
-                                  software_type: softwareVersion.softwareType,
-                              },
-                          }
-                        : {}),
+                    // Not sent if undefined
+                    software_version:
+                        version || softwareType
+                            ? { version, software_type: softwareType }
+                            : undefined,
                 },
             }),
         }),
