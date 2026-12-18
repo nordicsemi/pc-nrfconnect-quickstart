@@ -1,8 +1,8 @@
 # Refactoring notes: nRF54L15 evaluate API to RTK Query
 
-The refactoring keeps the behaviour exactly as it is. This file lists the
-problems which existed before and are **not** fixed by it, so that they can be
-fixed separately.
+Apart from a few intended changes (see “Intended changes”), the refactoring
+keeps the behaviour as it is. This file lists the problems which existed before
+and are **not** fixed by it, so that they can be fixed separately.
 
 Paths are relative to `src/features/flows/nRF54L15/evaluate/`. The API itself
 (`baseQuery.ts`, `memfaultApi.ts`, `memfaultSlice.ts`) is shared by all flows
@@ -43,6 +43,15 @@ which the launcher uses in its own `app:debug` script. (Not tried yet)
 - While the port is open, every program on the computer can control the app and
   use the signed-in session. Use a test account if possible, and quit the app
   afterwards.
+
+## Intended changes
+
+- Errors are those of RTK Query, and `toError` describes them where they leave
+  it. So every text now starts with what failed, also for network errors, e.g.
+  `Failed to fetch projects: TypeError: Failed to fetch`, and with `Error:`
+  instead of `HttpError:`.
+- A 401 for a Memfault token which was only just fetched is shown as an error.
+  Before, one more token was fetched and the request was sent again.
 
 ## Unavoidable differences
 
@@ -115,12 +124,10 @@ they change the behaviour. They also solve most of the problems listed below.
 
 - [ ] `reportEvaluateError` changes the message of the error, so users see
       internal context like
-      `HttpError: [Authenticate / connect] Failed to fetch projects (500)`.
+      `Error: [Authenticate / connect] Failed to fetch projects (500)`.
 - [ ] Replies without the expected fields lead to texts like
       `TypeError: Cannot read properties of undefined`. They should be a proper
       error. RTK Query also logs them as unhandled errors.
-- [ ] Most network errors do not tell which request failed, the text is only
-      `Failed to fetch`.
 
 ## Tests
 

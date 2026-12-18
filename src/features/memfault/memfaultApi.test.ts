@@ -5,17 +5,16 @@
  */
 
 import { createStore } from '../../app/store';
+import { getFinishedCrash } from './helpers';
 import {
     fetchCrashReport,
     fetchOrganizations,
     fetchProjectKey,
     fetchProjects,
-    getFinishedCrash,
     requestSymbolUploadUrl,
     uploadSymbolBinary,
 } from './memfaultApi';
 import { setAccessToken } from './memfaultSlice';
-import { exactFailures } from './test/failures';
 import { resetFakeAuth } from './test/fakeAuth';
 import {
     deferred,
@@ -34,7 +33,6 @@ jest.mock('@nordicsemiconductor/pc-nrfconnect-shared/ipc/auth', () =>
 );
 
 const project = { orgSlug: 'org-a', projectSlug: 'project-a' };
-const CRASH_REPORT_ERROR = 'Failed to fetch crash report from the cloud';
 
 let server: FakeServer;
 let store: ReturnType<typeof createStore>;
@@ -98,38 +96,19 @@ it.each(dataRequests)(
 );
 
 describe('errors', () => {
-    it('have the same names as before', async () => {
+    it('tell what failed', async () => {
         server.reply('organizations', { status: 500 });
-        server.reply('uploadFile', { status: 500 });
+        server.reply('uploadFile', { status: 403, body: '<Error/>' });
         server.reply('projectKey', { body: { data: [] } });
 
         expect(await errorOf(getOrganizations())).toBe(
-            'HttpError: Failed to fetch organizations (500)',
+            'Error: Failed to fetch organizations (500)',
         );
         expect(await errorOf(upload())).toBe(
-            'Error: Failed to upload symbol file (500)',
+            'Error: Failed to upload symbol file (403)',
         );
         expect(await errorOf(store.dispatch(fetchProjectKey(project)))).toBe(
-            'Error: No project key found for this project',
-        );
-    });
-
-    it.each(exactFailures)(
-        'of the crash report contain the cause: %s',
-        async (_, reply, name, message) => {
-            server.reply('crashReport', reply);
-
-            expect(await errorOf(getCrashReport())).toBe(
-                `Error: ${CRASH_REPORT_ERROR}. ${name}: ${message}`,
-            );
-        },
-    );
-
-    it('of the crash report contain the status', async () => {
-        server.reply('crashReport', { status: 500 });
-
-        expect(await errorOf(getCrashReport())).toBe(
-            `Error: ${CRASH_REPORT_ERROR}. Error: ${CRASH_REPORT_ERROR} (500)`,
+            'Error: Failed to fetch project key: No project key found for this project',
         );
     });
 
@@ -143,10 +122,11 @@ describe('errors', () => {
     });
 
     it('of the crash report cover a reply of null', async () => {
+        jest.spyOn(console, 'error').mockImplementation();
         server.reply('crashReport', { body: null });
 
         expect(await errorOf(getCrashReport())).toContain(
-            `Error: ${CRASH_REPORT_ERROR}. TypeError: `,
+            'Error: Failed to fetch crash report from the cloud: TypeError: ',
         );
     });
 });

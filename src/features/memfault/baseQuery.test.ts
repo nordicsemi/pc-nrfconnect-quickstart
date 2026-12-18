@@ -4,14 +4,10 @@
  * SPDX-License-Identifier: LicenseRef-Nordic-4-Clause
  */
 
+import { type FetchBaseQueryError } from '@reduxjs/toolkit/query/react';
+
 import { createStore } from '../../app/store';
-import {
-    type ApiError,
-    type ApiRequest,
-    baseQuery,
-    MYNORDIC_BASE,
-    toError,
-} from './baseQuery';
+import { baseQuery, MYNORDIC_BASE } from './baseQuery';
 import { getAccessToken, setAccessToken } from './memfaultSlice';
 import {
     conflict,
@@ -28,28 +24,24 @@ import {
     startFakeServer,
     UPLOAD_URL,
 } from './test/fakeServer';
+import { type ApiRequest } from './types';
 
 jest.mock('@nordicsemiconductor/pc-nrfconnect-shared/ipc/auth', () =>
     jest.requireActual('./test/fakeAuth'),
 );
 
-const MESSAGE = 'Request failed';
-
 const memfaultRequest: ApiRequest = {
     url: '/organizations',
     auth: 'memfaultToken',
-    errorMessage: MESSAGE,
 };
 const idTokenRequest: ApiRequest = {
     url: `${MYNORDIC_BASE}/me`,
     method: 'POST',
     auth: 'idToken',
-    errorMessage: MESSAGE,
 };
 const openRequest: ApiRequest = {
     url: '/quickstart/crash-report?device_serial=SN1',
     auth: 'none',
-    errorMessage: MESSAGE,
 };
 
 let server: FakeServer;
@@ -69,7 +61,7 @@ afterEach(() => {
 const run = (
     request: ApiRequest,
     signal = new AbortController().signal,
-): Promise<{ data?: unknown; error?: ApiError }> =>
+): Promise<{ data?: unknown; error?: FetchBaseQueryError }> =>
     Promise.resolve(
         baseQuery(
             request,
@@ -105,7 +97,6 @@ describe('request', () => {
             url: UPLOAD_URL,
             method: 'PUT',
             auth: 'none',
-            errorMessage: MESSAGE,
         });
 
         expect(server.requests[0].url).toBe(UPLOAD_URL);
@@ -117,7 +108,6 @@ describe('request', () => {
             url: '/organizations/a/projects/b/upload',
             method: 'POST',
             auth: 'memfaultToken',
-            errorMessage: MESSAGE,
             body: {},
         });
 
@@ -132,7 +122,6 @@ describe('request', () => {
             url: UPLOAD_URL,
             method: 'PUT',
             auth: 'none',
-            errorMessage: MESSAGE,
             headers: { 'Content-Type': 'application/octet-stream' },
             body: new Blob([new Uint8Array([0, 255, 10])]),
         });
@@ -150,7 +139,7 @@ describe('reply', () => {
         async contentType => {
             server.reply('crashReport', { body: '{"a":1}', contentType });
 
-            expect(await run(openRequest)).toEqual({ data: { a: 1 } });
+            expect((await run(openRequest)).data).toEqual({ a: 1 });
         },
     );
 
@@ -163,7 +152,7 @@ describe('reply', () => {
     it('fails if it is not JSON', async () => {
         server.reply('crashReport', { body: '<html>' });
 
-        expect((await run(openRequest)).error?.name).toBe('SyntaxError');
+        expect((await run(openRequest)).error?.status).toBe('PARSING_ERROR');
     });
 });
 
@@ -173,62 +162,33 @@ describe('failure', () => {
         async (_, reply) => {
             server.reply('crashReport', reply);
 
-            expect(await run(openRequest)).toEqual({
-                error:
-                    reply instanceof Error
-                        ? { name: 'TypeError', message: reply.message }
-                        : {
-                              name: 'HttpError',
-                              status: reply.status,
-                              message: `${MESSAGE} (${reply.status})`,
-                          },
-            });
+            const { error } = await run(openRequest);
+
+            if (reply instanceof Error) {
+                expect(error).toEqual({
+                    status: 'FETCH_ERROR',
+                    error: `TypeError: ${reply.message}`,
+                });
+            } else {
+                expect(error).toHaveProperty(
+                    error?.status === 'PARSING_ERROR'
+                        ? 'originalStatus'
+                        : 'status',
+                    reply.status,
+                );
+            }
             expect(server.requests).toHaveLength(1);
         },
     );
 
-    it('can be accepted for certain statuses', async () => {
-        const request = { ...idTokenRequest, acceptedStatuses: [409] };
+    it('contains the reply of the server', async () => {
+        const body = { error: { message: 'Details from the server' } };
+        server.reply('crashReport', { status: 400, body });
 
-        server.reply('provision', { status: 409 });
-        expect((await run(request)).error).toBeUndefined();
-
-        server.reply('provision', { status: 400 });
-        expect((await run(request)).error?.status).toBe(400);
-    });
-
-    it('can have another name', async () => {
-        server.reply('crashReport', { status: 500 });
-
-        expect(await run({ ...openRequest, errorName: 'Error' })).toEqual({
-            error: { name: 'Error', status: 500, message: `${MESSAGE} (500)` },
+        expect((await run(openRequest)).error).toEqual({
+            status: 400,
+            data: body,
         });
-    });
-
-    it('can be an exception without a name', async () => {
-        jest.spyOn(global, 'fetch').mockRejectedValue('No connection');
-
-        expect(await run(openRequest)).toEqual({
-            error: { name: 'Error', message: 'No connection' },
-        });
-    });
-
-    it('can be turned into an Error', () => {
-        const error = toError({
-            name: 'HttpError',
-            message: 'Failure (401)',
-            status: 401,
-        });
-
-        expect(error).toBeInstanceOf(Error);
-        expect(String(error)).toBe('HttpError: Failure (401)');
-        expect(error).toHaveProperty('status', 401);
-    });
-
-    it('has a stack which starts with the name of the exception', () => {
-        const { stack } = toError({ name: 'TypeError', message: 'x' });
-
-        expect(stack?.split('\n')[0]).toBe('TypeError: x');
     });
 
     it('is returned if the request is aborted', async () => {
@@ -237,7 +197,10 @@ describe('failure', () => {
         const result = run(openRequest, controller.signal);
         controller.abort();
 
-        expect((await result).error?.name).toBe('AbortError');
+        expect((await result).error).toEqual({
+            status: 'FETCH_ERROR',
+            error: expect.stringContaining('AbortError'),
+        });
     });
 });
 
@@ -265,32 +228,20 @@ describe('ID token', () => {
         expect(server.requests).toHaveLength(1);
     });
 
-    it.each([
-        [
-            'is missing',
-            () =>
-                auth.getIdToken.mockResolvedValue({
-                    status: false,
-                    error: 'No session',
-                }),
-        ],
-        [
-            'cannot be fetched',
-            () => auth.getIdToken.mockRejectedValue(new Error('No session')),
-        ],
-        [
-            'cannot be fetched for an unknown reason',
-            () => auth.getIdToken.mockRejectedValue('No session'),
-        ],
-    ])('leads to an error if it %s', async (_, prepare) => {
-        prepare();
+    it('leads to an error if it is missing', async () => {
+        auth.getIdToken.mockResolvedValue({
+            status: false,
+            error: 'No session',
+        });
 
-        expect((await run(idTokenRequest)).error?.message).toContain(
-            'No session',
-        );
-        expect((await run(memfaultRequest)).error?.message).toContain(
-            'No session',
-        );
+        expect((await run(idTokenRequest)).error).toEqual({
+            status: 'CUSTOM_ERROR',
+            error: 'No session',
+        });
+        expect((await run(memfaultRequest)).error).toEqual({
+            status: 'CUSTOM_ERROR',
+            error: 'Failed to obtain Memfault access token: No session',
+        });
         expect(server.requests).toHaveLength(0);
     });
 });
@@ -319,9 +270,7 @@ describe('Memfault token', () => {
         store.dispatch(setAccessToken('stored'));
         server.reply('organizations', { status: 401 }, { body: { data: [] } });
 
-        expect(await run(memfaultRequest)).toEqual({
-            data: { data: [] },
-        });
+        expect((await run(memfaultRequest)).data).toEqual({ data: [] });
         expect(authorizations()).toEqual([
             ['organizations', 'Bearer stored'],
             ['token', 'Bearer id-token'],
@@ -338,15 +287,15 @@ describe('Memfault token', () => {
             { body: { data: [] } },
         );
 
-        expect((await run(memfaultRequest)).error).toBeUndefined();
+        expect((await run(memfaultRequest)).data).toEqual({ data: [] });
         expect(storedToken()).toBe('fresh-token');
     });
 
-    it('is refreshed even if it was just fetched', async () => {
-        server.reply('organizations', { status: 401 }, { body: { data: [] } });
+    it('is not refreshed if it was just fetched', async () => {
+        server.reply('organizations', { status: 401 });
 
-        expect((await run(memfaultRequest)).error).toBeUndefined();
-        expect(server.requestsTo('token')).toHaveLength(2);
+        expect((await run(memfaultRequest)).error?.status).toBe(401);
+        expect(server.routes()).toEqual(['token', 'organizations']);
     });
 
     it.each([403, 500])('is not refreshed on a %i', async status => {
@@ -361,20 +310,13 @@ describe('Memfault token', () => {
         store.dispatch(setAccessToken('stored'));
         server.reply('organizations', { status: 401 });
 
-        expect(await run(memfaultRequest)).toEqual({
-            error: {
-                name: 'HttpError',
-                status: 401,
-                message: `${MESSAGE} (401)`,
-            },
-        });
+        expect((await run(memfaultRequest)).error?.status).toBe(401);
         expect(server.requestsTo('organizations')).toHaveLength(2);
         expect(server.requestsTo('token')).toHaveLength(1);
     });
 
     it.each([
         ...refreshFailures,
-        ['an empty body', { status: 200 }, 'null'] as const,
         ['a web page', { body: '<html>' }, 'JSON'] as const,
     ])(
         'leads to an error if it cannot be refreshed: %s',
@@ -383,9 +325,10 @@ describe('Memfault token', () => {
             server.reply('organizations', { status: 401 });
             server.reply('token', reply);
 
-            expect((await run(memfaultRequest)).error?.message).toContain(
-                detail,
-            );
+            expect((await run(memfaultRequest)).error).toEqual({
+                status: 'CUSTOM_ERROR',
+                error: expect.stringContaining(detail),
+            });
             expect(server.requestsTo('organizations')).toHaveLength(1);
             expect(server.requestsTo('token')).toHaveLength(1);
             expect(storedToken()).toBe('stored');

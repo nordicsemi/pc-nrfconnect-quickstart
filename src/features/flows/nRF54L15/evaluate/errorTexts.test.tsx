@@ -56,16 +56,12 @@ afterEach(() => {
     teardownWorld(server);
 });
 
-const expectTexts = async (
-    element: React.ReactElement,
-    errorName: string,
-    reported: string,
-) => {
+const expectTexts = async (element: React.ReactElement, reported: string) => {
     renderWithStore(element, store);
     await settle();
 
     // The shown text contains the context which is only meant for the report
-    expect(screen.getByText(`${errorName}: ${reported}`)).toBeInTheDocument();
+    expect(screen.getByText(`Error: ${reported}`)).toBeInTheDocument();
     expect(errorReports()).toEqual([reported]);
 };
 
@@ -76,7 +72,10 @@ const failuresOf = (route: RouteName) =>
 
 describe.each([
     ['provision', 'Failed to obtain your Memfault account'],
-    ['token', 'Failed to obtain Memfault access token'],
+    [
+        'token',
+        'Failed to fetch organizations: Failed to obtain Memfault access token',
+    ],
     ['organizations', 'Failed to fetch organizations'],
     ['projects', 'Failed to fetch projects'],
 ] as const)('Authenticate: %s', (route, message) => {
@@ -85,18 +84,16 @@ describe.each([
 
         await expectTexts(
             <Authenticate />,
-            'HttpError',
             `[Authenticate / connect] ${message} (500)`,
         );
     });
 
-    it.each(failuresOf(route))('%s', async (_, reply, name, detail) => {
+    it.each(failuresOf(route))('%s', async (_, reply, cause) => {
         server.reply(route, reply);
 
         await expectTexts(
             <Authenticate />,
-            name,
-            `[Authenticate / connect] ${detail}`,
+            `[Authenticate / connect] ${message}: ${cause}`,
         );
     });
 });
@@ -107,8 +104,7 @@ describe('Authenticate: ID token', () => {
 
         await expectTexts(
             <Authenticate />,
-            'Error',
-            '[Authenticate / connect] Expired',
+            '[Authenticate / connect] Failed to obtain your Memfault account: Expired',
         );
     });
 
@@ -117,34 +113,18 @@ describe('Authenticate: ID token', () => {
 
         await expectTexts(
             <Authenticate />,
-            'TypeError',
-            '[Authenticate / connect] No launcher',
+            '[Authenticate / connect] Failed to obtain your Memfault account: TypeError: No launcher',
         );
     });
 });
 
 describe.each([
-    [
-        'projectKey',
-        'get-project-key',
-        'HttpError',
-        'Failed to fetch project key',
-    ],
-    ['registerDevice', 'register', 'HttpError', 'Device registration failed'],
-    [
-        'uploadUrl',
-        'upload-symbols',
-        'HttpError',
-        'Failed to request upload URL',
-    ],
-    ['uploadFile', 'upload-symbols', 'Error', 'Failed to upload symbol file'],
-    [
-        'finalize',
-        'upload-symbols',
-        'HttpError',
-        'Failed to finalize symbol file',
-    ],
-] as const)('DeviceRegistration: %s', (route, phase, errorName, message) => {
+    ['projectKey', 'get-project-key', 'Failed to fetch project key'],
+    ['registerDevice', 'register', 'Device registration failed'],
+    ['uploadUrl', 'upload-symbols', 'Failed to request upload URL'],
+    ['uploadFile', 'upload-symbols', 'Failed to upload symbol file'],
+    ['finalize', 'upload-symbols', 'Failed to finalize symbol file'],
+] as const)('DeviceRegistration: %s', (route, phase, message) => {
     beforeEach(() => {
         store.dispatch(setAccessToken('stored-token'));
         store.dispatch(setSelectedOrgSlug('org-a'));
@@ -157,18 +137,16 @@ describe.each([
 
         await expectTexts(
             <DeviceRegistration vComIndex={VCOM_INDEX} />,
-            errorName,
             `[Device registration / ${phase}] ${message} (500)`,
         );
     });
 
-    it.each(failuresOf(route))('%s', async (_, reply, name, detail) => {
+    it.each(failuresOf(route))('%s', async (_, reply, cause) => {
         server.reply(route, reply);
 
         await expectTexts(
             <DeviceRegistration vComIndex={VCOM_INDEX} />,
-            name,
-            `[Device registration / ${phase}] ${detail}`,
+            `[Device registration / ${phase}] ${message}: ${cause}`,
         );
     });
 });
@@ -189,18 +167,16 @@ describe('TestCrash', () => {
 
             await expectTexts(
                 <TestCrash vComIndex={VCOM_INDEX} />,
-                'Error',
-                `[Test crash / ${phase}] ${message}. Error: ${message} (500)`,
+                `[Test crash / ${phase}] ${message} (500)`,
             );
         });
 
-        it.each(exactFailures)('%s', async (_, reply, name, detail) => {
+        it.each(exactFailures)('%s', async (_, reply, cause) => {
             server.reply('crashReport', ...before, reply);
 
             await expectTexts(
                 <TestCrash vComIndex={VCOM_INDEX} />,
-                'Error',
-                `[Test crash / ${phase}] ${message}. ${name}: ${detail}`,
+                `[Test crash / ${phase}] ${message}: ${cause}`,
             );
         });
     });

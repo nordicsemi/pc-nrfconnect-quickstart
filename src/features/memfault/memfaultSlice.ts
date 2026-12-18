@@ -10,10 +10,12 @@ import { type RootState } from '../../app/store';
 import { setChoice } from '../device/deviceSlice';
 
 interface State {
-    accessToken?: string;
+    accessToken: string | undefined;
 }
 
-const initialState: State = {};
+const initialState: State = {
+    accessToken: undefined,
+};
 
 const slice = createSlice({
     name: 'memfault',

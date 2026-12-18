@@ -63,13 +63,12 @@ export const refreshFailures: Case[] = [
     ['network failure', networkError(), 'Failed to fetch'],
 ];
 
-/** The exact texts of errors which do not depend on the endpoint. */
-export const exactFailures: [string, Reply | Error, string, string][] = [
-    ['network failure', networkError(), 'TypeError', 'Failed to fetch'],
+/** The exact texts of causes which do not depend on the endpoint. */
+export const exactFailures: Case[] = [
+    ['network failure', networkError(), 'TypeError: Failed to fetch'],
     [
         'truncated JSON',
         { body: '{"data":', contentType: 'application/json' },
-        'SyntaxError',
-        'Unexpected end of JSON input',
+        'SyntaxError: Unexpected end of JSON input',
     ],
 ];

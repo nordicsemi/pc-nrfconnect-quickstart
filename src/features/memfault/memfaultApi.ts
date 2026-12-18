@@ -4,59 +4,21 @@
  * SPDX-License-Identifier: LicenseRef-Nordic-4-Clause
  */
 
-import describeError from '@nordicsemiconductor/pc-nrfconnect-shared/src/logging/describeError';
-import { type AnyAction, type ThunkAction } from '@reduxjs/toolkit';
 import { createApi } from '@reduxjs/toolkit/query/react';
 
-import { type AppThunk, type RootState } from '../../app/store';
-import { type ApiError, baseQuery, MYNORDIC_BASE, toError } from './baseQuery';
+import { baseQuery, MYNORDIC_BASE } from './baseQuery';
+import { asThunk, mapCrash, projectsUrl, projectUrl } from './helpers';
 import {
-    type CrashFrame,
-    type CrashReport,
+    type CrashReportReply,
+    type CrashReportResult,
+    type NoArgument,
     type Organization,
     type Project,
+    type ProjectId,
     type RegisterDeviceParams,
     type SoftwareVersion,
     type SymbolUploadUrl,
 } from './types';
-
-// eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- This is how RTK Query declares endpoints without an argument
-type NoArgument = void;
-
-interface ProjectId {
-    orgSlug: string;
-    projectSlug: string;
-}
-
-interface RawCrash {
-    reason: string;
-    title: string;
-    captured_date: string;
-    frames: CrashFrame[];
-}
-
-interface CrashReportReply {
-    status: 'waiting' | 'processing' | 'processed' | 'symbolicated';
-    crash: RawCrash | null;
-}
-
-interface CrashReportResult {
-    status: CrashReportReply['status'];
-    crash: CrashReport | null;
-}
-
-const CRASH_REPORT_ERROR = 'Failed to fetch crash report from the cloud';
-
-const projectsUrl = (orgSlug: string) =>
-    `/organizations/${encodeURIComponent(orgSlug)}/projects`;
-
-const projectUrl = ({ orgSlug, projectSlug }: ProjectId) =>
-    `${projectsUrl(orgSlug)}/${encodeURIComponent(projectSlug)}`;
-
-const mapCrash = ({
-    captured_date: capturedDate,
-    ...rest
-}: RawCrash): CrashReport => ({ ...rest, capturedDate });
 
 // All endpoints are mutations, also those which only read. With queries,
 // simultaneous requests for the same data do not all get their own reply.
@@ -70,7 +32,6 @@ export const memfaultApi = createApi({
                 url: `${MYNORDIC_BASE}/me`,
                 method: 'POST',
                 auth: 'idToken',
-                errorMessage: 'Failed to obtain your Memfault account',
             }),
         }),
 
@@ -78,7 +39,6 @@ export const memfaultApi = createApi({
             query: () => ({
                 url: '/organizations',
                 auth: 'memfaultToken',
-                errorMessage: 'Failed to fetch organizations',
             }),
             transformResponse: ({ data }: { data: Organization[] }) => data,
         }),
@@ -87,17 +47,16 @@ export const memfaultApi = createApi({
             query: orgSlug => ({
                 url: projectsUrl(orgSlug),
                 auth: 'memfaultToken',
-                errorMessage: 'Failed to fetch projects',
             }),
             transformResponse: ({ data }: { data: Project[] }) => data,
         }),
 
         getProjectKey: builder.mutation<string, ProjectId>({
+            // A queryFn, because a successful reply without a key is an error
             queryFn: async (project, _api, _options, fetch) => {
                 const reply = await fetch({
                     url: `${projectUrl(project)}/data-routes`,
                     auth: 'memfaultToken',
-                    errorMessage: 'Failed to fetch project key',
                 });
                 if (reply.error) {
                     return { error: reply.error };
@@ -105,14 +64,17 @@ export const memfaultApi = createApi({
 
                 const { data } = reply.data as { data: { token: string }[] };
                 const token = data[0]?.token;
-                return token
-                    ? { data: token }
-                    : {
-                          error: {
-                              name: 'Error',
-                              message: 'No project key found for this project',
-                          },
-                      };
+
+                if (!token) {
+                    return {
+                        error: {
+                            status: 'CUSTOM_ERROR',
+                            error: 'No project key found for this project',
+                        },
+                    };
+                }
+
+                return { data: token };
             },
         }),
 
@@ -129,7 +91,6 @@ export const memfaultApi = createApi({
                 url: `${projectUrl(project)}/quickstart/register-device`,
                 method: 'POST',
                 auth: 'memfaultToken',
-                errorMessage: 'Device registration failed',
                 body: {
                     device_serial: deviceSerial,
                     hardware_version: hardwareVersion,
@@ -143,7 +104,6 @@ export const memfaultApi = createApi({
                 url: `${projectUrl(project)}/upload`,
                 method: 'POST',
                 auth: 'memfaultToken',
-                errorMessage: 'Failed to request upload URL',
                 body: {},
             }),
             transformResponse: ({
@@ -161,8 +121,6 @@ export const memfaultApi = createApi({
                 url: uploadUrl,
                 method: 'PUT',
                 auth: 'none',
-                errorName: 'Error',
-                errorMessage: 'Failed to upload symbol file',
                 headers: { 'Content-Type': 'application/octet-stream' },
                 body: new Blob([new Uint8Array(bytes)]),
             }),
@@ -179,9 +137,8 @@ export const memfaultApi = createApi({
                 url: `${projectUrl(project)}/symbols`,
                 method: 'POST',
                 auth: 'memfaultToken',
-                errorMessage: 'Failed to finalize symbol file',
                 // Symbol file already exists — treat as success
-                acceptedStatuses: [409],
+                validateStatus: ({ ok, status }) => ok || status === 409,
                 body: {
                     file: { token: uploadToken },
                     ...(softwareVersion?.version ||
@@ -198,99 +155,53 @@ export const memfaultApi = createApi({
         }),
 
         getCrashReport: builder.mutation<CrashReportResult, string>({
-            queryFn: async (deviceSerial, _api, _options, fetch) => {
-                const fail = (error: ApiError) => ({
-                    error:
-                        error.name === 'AbortError'
-                            ? error
-                            : {
-                                  name: 'Error',
-                                  message: `${CRASH_REPORT_ERROR}. ${describeError(toError(error))}`,
-                              },
-                });
-
-                const reply = await fetch({
-                    url: `/quickstart/crash-report?device_serial=${encodeURIComponent(deviceSerial)}`,
-                    auth: 'none',
-                    errorName: 'Error',
-                    errorMessage: CRASH_REPORT_ERROR,
-                });
-                if (reply.error) {
-                    return fail(reply.error);
-                }
-
-                try {
-                    const { status, crash } = reply.data as CrashReportReply;
-                    return {
-                        data: { status, crash: crash ? mapCrash(crash) : null },
-                    };
-                } catch (e) {
-                    return fail(e as Error);
-                }
-            },
+            query: deviceSerial => ({
+                url: `/quickstart/crash-report?device_serial=${encodeURIComponent(deviceSerial)}`,
+                auth: 'none',
+            }),
+            transformResponse: ({ status, crash }: CrashReportReply) => ({
+                status,
+                crash: crash ? mapCrash(crash) : null,
+            }),
         }),
     }),
 });
 
-/**
- * Returns the crash, if the cloud has finished processing it
- *
- * @param {CrashReportResult} report the report from the cloud
- * @returns {CrashReport | null} the crash or null
- */
-export const getFinishedCrash = ({
-    status,
-    crash,
-}: CrashReportResult): CrashReport | null =>
-    status === 'processed' || status === 'symbolicated' ? crash : null;
-
-interface Endpoint<Arg, Result> {
-    initiate: (
-        arg: Arg,
-        options: { track: boolean },
-    ) => ThunkAction<
-        { unwrap: () => Promise<Result>; abort: () => void },
-        RootState,
-        unknown,
-        AnyAction
-    >;
-}
-
-/**
- * Turns an endpoint into a thunk which returns the result or throws an `Error`
- *
- * @param {Endpoint} endpoint an endpoint of the API
- * @returns {Function} creates the thunk from the argument of the endpoint and
- * optionally a signal to abort the request
- */
-const asThunk =
-    <Arg, Result>(endpoint: Endpoint<Arg, Result>) =>
-    (arg: Arg, signal?: AbortSignal): AppThunk<Promise<Result>> =>
-    async dispatch => {
-        signal?.throwIfAborted();
-
-        // Untracked, so that the store does not keep the result
-        const request = dispatch(endpoint.initiate(arg, { track: false }));
-        const abort = () => request.abort();
-        signal?.addEventListener('abort', abort, { once: true });
-        try {
-            return await request.unwrap();
-        } catch (e) {
-            // RTK Query throws plain objects
-            throw toError(e as ApiError);
-        } finally {
-            signal?.removeEventListener('abort', abort);
-        }
-    };
-
 const { endpoints } = memfaultApi;
 
-export const provisionAccount = asThunk(endpoints.provisionAccount);
-export const fetchOrganizations = asThunk(endpoints.getOrganizations);
-export const fetchProjects = asThunk(endpoints.getProjects);
-export const fetchProjectKey = asThunk(endpoints.getProjectKey);
-export const postRegisterDevice = asThunk(endpoints.registerDevice);
-export const requestSymbolUploadUrl = asThunk(endpoints.requestSymbolUploadUrl);
-export const uploadSymbolBinary = asThunk(endpoints.uploadSymbolBinary);
-export const finalizeSymbolFile = asThunk(endpoints.finalizeSymbolFile);
-export const fetchCrashReport = asThunk(endpoints.getCrashReport);
+export const provisionAccount = asThunk(
+    endpoints.provisionAccount,
+    'Failed to obtain your Memfault account',
+);
+export const fetchOrganizations = asThunk(
+    endpoints.getOrganizations,
+    'Failed to fetch organizations',
+);
+export const fetchProjects = asThunk(
+    endpoints.getProjects,
+    'Failed to fetch projects',
+);
+export const fetchProjectKey = asThunk(
+    endpoints.getProjectKey,
+    'Failed to fetch project key',
+);
+export const postRegisterDevice = asThunk(
+    endpoints.registerDevice,
+    'Device registration failed',
+);
+export const requestSymbolUploadUrl = asThunk(
+    endpoints.requestSymbolUploadUrl,
+    'Failed to request upload URL',
+);
+export const uploadSymbolBinary = asThunk(
+    endpoints.uploadSymbolBinary,
+    'Failed to upload symbol file',
+);
+export const finalizeSymbolFile = asThunk(
+    endpoints.finalizeSymbolFile,
+    'Failed to finalize symbol file',
+);
+export const fetchCrashReport = asThunk(
+    endpoints.getCrashReport,
+    'Failed to fetch crash report from the cloud',
+);

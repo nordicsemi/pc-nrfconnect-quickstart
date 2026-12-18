@@ -7,13 +7,13 @@
 import fs from 'node:fs';
 
 import { createStore } from '../../../app/store';
+import { getFinishedCrash } from '../helpers';
 import {
     fetchCrashReport,
     fetchOrganizations,
     fetchProjectKey,
     fetchProjects,
     finalizeSymbolFile,
-    getFinishedCrash,
     postRegisterDevice,
     provisionAccount,
     requestSymbolUploadUrl,

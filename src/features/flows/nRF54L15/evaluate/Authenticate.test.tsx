@@ -381,8 +381,10 @@ describe('failures', () => {
             await open();
 
             expectFailure(route, unauthorized[1], unauthorized[2]);
-            const refreshes = ['organizations', 'projects'].includes(route);
-            expect(server.requestsTo(route)).toHaveLength(refreshes ? 2 : 1);
+            // Only the projects are requested with a token which was already stored
+            expect(server.requestsTo(route)).toHaveLength(
+                route === 'projects' ? 2 : 1,
+            );
         });
 
         it('recovers with Retry', async () => {
