@@ -56,12 +56,16 @@ afterEach(() => {
     teardownWorld(server);
 });
 
-const expectTexts = async (element: React.ReactElement, reported: string) => {
+const expectTexts = async (
+    element: React.ReactElement,
+    reported: string,
+    // The shown text contains the context which is only meant for the report
+    shown = `Error: ${reported}`,
+) => {
     renderWithStore(element, store);
     await settle();
 
-    // The shown text contains the context which is only meant for the report
-    expect(screen.getByText(`Error: ${reported}`)).toBeInTheDocument();
+    expect(screen.getByText(shown)).toBeInTheDocument();
     expect(errorReports()).toEqual([reported]);
 };
 
@@ -85,6 +89,7 @@ describe.each([
         await expectTexts(
             <Authenticate />,
             `[Authenticate / connect] ${message} (500)`,
+            `${message} (500)`,
         );
     });
 
@@ -94,6 +99,7 @@ describe.each([
         await expectTexts(
             <Authenticate />,
             `[Authenticate / connect] ${message}: ${cause}`,
+            `${message}: ${cause}`,
         );
     });
 });
@@ -105,6 +111,7 @@ describe('Authenticate: ID token', () => {
         await expectTexts(
             <Authenticate />,
             '[Authenticate / connect] Failed to obtain your Memfault account: Expired',
+            'Failed to obtain your Memfault account: Expired',
         );
     });
 
@@ -114,6 +121,7 @@ describe('Authenticate: ID token', () => {
         await expectTexts(
             <Authenticate />,
             '[Authenticate / connect] Failed to obtain your Memfault account: TypeError: No launcher',
+            'Failed to obtain your Memfault account: TypeError: No launcher',
         );
     });
 });

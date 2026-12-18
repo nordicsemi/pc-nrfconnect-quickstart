@@ -7,7 +7,7 @@
 import { combineReducers } from '@reduxjs/toolkit';
 
 import type { AppThunk } from '../../app/store';
-import { resetMemfault } from '../memfault/memfaultSlice';
+import { endMemfaultSession } from '../memfault/memfaultApi';
 import nrf54l15Cloud, {
     reset as nrf54l15CloudReset,
 } from './nRF54L15/evaluate/cloudEvaluateSlice';
@@ -25,7 +25,7 @@ export const allReset = (): AppThunk => dispatch => {
     dispatch(nrf9161Reset());
     dispatch(thingy91xReset());
     dispatch(nrf54l15CloudReset());
-    dispatch(resetMemfault());
+    dispatch(endMemfaultSession());
     dispatch(nrf93m1Reset());
 };
 

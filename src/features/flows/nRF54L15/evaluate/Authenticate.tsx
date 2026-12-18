@@ -24,8 +24,14 @@ import { Back } from '../../../../common/Back';
 import Main from '../../../../common/Main';
 import { Next, Skip } from '../../../../common/Next';
 import telemetryThunk from '../../../flow/telemetryThunk';
-import { resetMemfault } from '../../../memfault/memfaultSlice';
-import { connectMemfault, fetchProjectsForOrg } from './authEffects';
+import { toError } from '../../../memfault/helpers';
+import {
+    endMemfaultSession,
+    useGetOrganizationsQuery,
+    useGetProjectsQuery,
+    useProvisionAccountQuery,
+} from '../../../memfault/memfaultApi';
+import { type Organization, type Project } from '../../../memfault/types';
 import {
     getMemfault,
     nextSubStep,
@@ -35,11 +41,79 @@ import {
 } from './cloudEvaluateSlice';
 import { reportEvaluateError } from './reportError';
 
+const NO_PROJECTS = 'No projects found for this organization';
+
 const emptyItem: DropdownItem<string> = { label: '', value: '' };
+
+const toDropdownItems = (
+    entries: (Organization | Project)[] | undefined,
+): DropdownItem<string>[] =>
+    (entries ?? []).map(({ name, slug }) => ({ label: name, value: slug }));
+
+// Loads the account, its organizations and the projects of the selected one.
+// Each request waits for the one before.
+const useMemfaultData = (
+    isSignedIn: boolean,
+    selectedOrgSlug: string | undefined,
+) => {
+    const account = useProvisionAccountQuery(undefined, { skip: !isSignedIn });
+    const organizations = useGetOrganizationsQuery(undefined, {
+        skip: !isSignedIn || !account.isSuccess,
+    });
+    const projects = useGetProjectsQuery(selectedOrgSlug ?? '', {
+        skip: !isSignedIn || !organizations.isSuccess || !selectedOrgSlug,
+    });
+
+    const getErrorMessage = () => {
+        if (account.isError) {
+            const message = 'Failed to obtain your Memfault account';
+            return toError(message, account.error).message;
+        }
+        if (organizations.isError) {
+            const message = 'Failed to fetch organizations';
+            return toError(message, organizations.error).message;
+        }
+        if (
+            organizations.isSuccess &&
+            !organizations.isFetching &&
+            !organizations.currentData?.length
+        ) {
+            return 'No organizations found for this account';
+        }
+        if (projects.isError) {
+            const message = 'Failed to fetch projects';
+            return toError(message, projects.error).message;
+        }
+        // An empty list is no error, so that another organization can be selected
+        if (
+            projects.isSuccess &&
+            !projects.isFetching &&
+            !projects.currentData
+        ) {
+            return NO_PROJECTS;
+        }
+    };
+
+    const retry = () => {
+        if (account.isError) account.refetch();
+        else if (organizations.currentData?.length) projects.refetch();
+        else organizations.refetch();
+    };
+
+    return {
+        organizations: organizations.currentData,
+        // Not `data`, which would be the projects of the previous organization
+        // while those of a newly selected one are loading
+        projects: projects.currentData,
+        errorMessage: getErrorMessage(),
+        retry,
+    };
+};
 
 export default () => {
     const dispatch = useAppDispatch();
-    const memfault = useAppSelector(getMemfault);
+    const { selectedOrgSlug, selectedProjectSlug } =
+        useAppSelector(getMemfault);
     const [authState, setAuthState] = useState<AuthState | null>(null);
     const [authError, setAuthError] = useState<string | null>(null);
     const signInStarted = useRef(false);
@@ -51,6 +125,16 @@ export default () => {
     const isSignedIn = authStatus === 'signedIn' || authStatus === 'signingOut';
     const isAuthenticating = authStatus === 'signingIn';
     const needsReauth = authStatus === 'interactionRequired';
+
+    const { organizations, projects, errorMessage, retry } = useMemfaultData(
+        authStatus === 'signedIn',
+        selectedOrgSlug,
+    );
+    const isOrgSelected = organizations?.some(o => o.slug === selectedOrgSlug);
+    const isProjectSelected = projects?.some(
+        p => p.slug === selectedProjectSlug,
+    );
+    const isLoading = authStatus === 'signedIn' && !projects && !errorMessage;
 
     useEffect(() => {
         auth.getAuthStatus().then(setAuthState);
@@ -80,6 +164,8 @@ export default () => {
 
     const signIn = async () => {
         setAuthError(null);
+        // Before signing in, because the requests start as soon as it is done
+        dispatch(endMemfaultSession());
         try {
             const signInResult = await auth.startSignIn();
             if (!signInResult.status) {
@@ -89,9 +175,7 @@ export default () => {
                     'sign-in',
                 );
                 setAuthError(signInResult.error);
-                return;
             }
-            dispatch(resetMemfault());
         } catch (e) {
             reportEvaluateError('Authenticate', e, 'sign-in');
             setAuthError(describeError(e));
@@ -100,60 +184,38 @@ export default () => {
 
     const signOut = async () => {
         await auth.singleSignOut();
-        dispatch(resetMemfault());
+        dispatch(endMemfaultSession());
     };
 
     useEffect(() => {
-        if (authStatus === 'signedIn' && memfault.status === 'idle') {
-            dispatch(connectMemfault());
+        if (errorMessage) {
+            reportEvaluateError(
+                'Authenticate',
+                new Error(errorMessage),
+                'connect',
+            );
         }
-    }, [authStatus, memfault.status, dispatch]);
+    }, [errorMessage]);
 
-    const orgItems: DropdownItem<string>[] = memfault.organizations.map(o => ({
-        label: o.name,
-        value: o.slug,
-    }));
-    const projectItems: DropdownItem<string>[] = memfault.projects.map(p => ({
-        label: p.name,
-        value: p.slug,
-    }));
+    // Select the first entry, if nothing which exists is selected
+    useEffect(() => {
+        if (organizations?.length && !isOrgSelected) {
+            dispatch(setSelectedOrgSlug(organizations[0].slug));
+        }
+    }, [dispatch, organizations, isOrgSelected]);
+
+    useEffect(() => {
+        if (projects?.length && !isProjectSelected) {
+            dispatch(setSelectedProjectSlug(projects[0].slug));
+        }
+    }, [dispatch, projects, isProjectSelected]);
+
+    const orgItems = toDropdownItems(organizations);
+    const projectItems = toDropdownItems(projects);
     const selectedOrgItem =
-        orgItems.find(i => i.value === memfault.selectedOrgSlug) ?? emptyItem;
+        orgItems.find(i => i.value === selectedOrgSlug) ?? emptyItem;
     const selectedProjectItem =
-        projectItems.find(i => i.value === memfault.selectedProjectSlug) ??
-        emptyItem;
-
-    useEffect(() => {
-        if (
-            memfault.status === 'success' &&
-            !memfault.selectedOrgSlug &&
-            memfault.organizations.length
-        ) {
-            dispatch(setSelectedOrgSlug(memfault.organizations[0].slug));
-        }
-    }, [
-        dispatch,
-        memfault.status,
-        memfault.selectedOrgSlug,
-        memfault.organizations,
-    ]);
-
-    useEffect(() => {
-        if (
-            memfault.status === 'success' &&
-            memfault.projects.length &&
-            !memfault.projects.some(
-                p => p.slug === memfault.selectedProjectSlug,
-            )
-        ) {
-            dispatch(setSelectedProjectSlug(memfault.projects[0].slug));
-        }
-    }, [
-        dispatch,
-        memfault.status,
-        memfault.selectedProjectSlug,
-        memfault.projects,
-    ]);
+        projectItems.find(i => i.value === selectedProjectSlug) ?? emptyItem;
 
     const signInPrompt = needsReauth
         ? 'Your session has expired. Sign in again.'
@@ -164,7 +226,7 @@ export default () => {
             <Main.Content
                 heading="Register your device"
                 fillHeight
-                noScrollBar={memfault.status === 'success'}
+                noScrollBar={!!organizations && !errorMessage}
             >
                 <div className="tw-flex tw-flex-col tw-gap-5">
                     <div className="tw-flex tw-flex-col tw-gap-2">
@@ -200,7 +262,7 @@ export default () => {
                                 </Button>
                             </div>
 
-                            {memfault.status === 'loading' && (
+                            {isLoading && (
                                 <div className="tw-flex tw-flex-row tw-items-center tw-gap-2">
                                     <Spinner size="sm" />
                                     <span className="tw-text-xs">
@@ -209,19 +271,16 @@ export default () => {
                                 </div>
                             )}
 
-                            {memfault.status === 'success' && (
+                            {organizations && !errorMessage && (
                                 <div className="tw-flex tw-flex-row tw-gap-2">
                                     <Dropdown
                                         label="Organization"
                                         items={orgItems}
-                                        onSelect={item => {
+                                        onSelect={item =>
                                             dispatch(
                                                 setSelectedOrgSlug(item.value),
-                                            );
-                                            dispatch(
-                                                fetchProjectsForOrg(item.value),
-                                            );
-                                        }}
+                                            )
+                                        }
                                         numItemsBeforeScroll={4}
                                         selectedItem={selectedOrgItem}
                                         size="sm"
@@ -243,14 +302,15 @@ export default () => {
                                 </div>
                             )}
 
-                            {memfault.status === 'error' && (
+                            {projects?.length === 0 && (
+                                <p className="tw-text-xs">{NO_PROJECTS}</p>
+                            )}
+
+                            {errorMessage && (
                                 <IssueBox
                                     mdiIcon="mdi-lightbulb-alert-outline"
                                     color="tw-text-red"
-                                    title={
-                                        memfault.message ??
-                                        'Failed to load organizations and projects'
-                                    }
+                                    title={errorMessage}
                                 />
                             )}
                         </div>
@@ -307,21 +367,14 @@ export default () => {
             </Main.Content>
             <Main.Footer>
                 <Back onClick={() => dispatch(prevSubStep())} />
-                {memfault.status === 'error' ? (
+                {errorMessage ? (
                     <>
                         <Skip onClick={() => dispatch(nextSubStep())} />
-                        <Next
-                            label="Retry"
-                            onClick={() => dispatch(connectMemfault())}
-                        />
+                        <Next label="Retry" onClick={retry} />
                     </>
                 ) : (
                     <Next
-                        disabled={
-                            authStatus !== 'signedIn' ||
-                            memfault.status !== 'success' ||
-                            !memfault.selectedProjectSlug
-                        }
+                        disabled={!isProjectSelected}
                         onClick={() => dispatch(nextSubStep())}
                     />
                 )}

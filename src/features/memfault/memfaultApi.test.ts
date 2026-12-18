@@ -7,14 +7,14 @@
 import { createStore } from '../../app/store';
 import { getFinishedCrash } from './helpers';
 import {
+    endMemfaultSession,
     fetchCrashReport,
-    fetchOrganizations,
     fetchProjectKey,
-    fetchProjects,
+    memfaultApi,
     requestSymbolUploadUrl,
     uploadSymbolBinary,
 } from './memfaultApi';
-import { setAccessToken } from './memfaultSlice';
+import { getAccessToken, setAccessToken } from './memfaultSlice';
 import { resetFakeAuth } from './test/fakeAuth';
 import {
     deferred,
@@ -50,7 +50,11 @@ afterEach(() => {
     expect(server.unexpected).toEqual([]);
 });
 
-const getOrganizations = () => store.dispatch(fetchOrganizations());
+const { getOrganizations: organizationsQuery, getProjects } =
+    memfaultApi.endpoints;
+const getOrganizations = () =>
+    store.dispatch(organizationsQuery.initiate()).unwrap();
+const getProjectKey = () => store.dispatch(fetchProjectKey(project));
 const getCrashReport = (signal?: AbortSignal) =>
     store.dispatch(fetchCrashReport('SN1', signal));
 const upload = () =>
@@ -68,13 +72,7 @@ const errorOf = async (request: Promise<unknown>) => {
 };
 
 const dataRequests = [
-    ['organizations', getOrganizations, { data: [] }],
-    ['projects', () => store.dispatch(fetchProjects('org-a')), { data: [] }],
-    [
-        'projectKey',
-        () => store.dispatch(fetchProjectKey(project)),
-        { data: [{ token: 'key' }] },
-    ],
+    ['projectKey', getProjectKey, { data: [{ token: 'key' }] }],
     [
         'uploadUrl',
         () => store.dispatch(requestSymbolUploadUrl(project)),
@@ -83,7 +81,15 @@ const dataRequests = [
     ['crashReport', () => getCrashReport(), { status: 'waiting', crash: null }],
 ] as const;
 
-it.each(dataRequests)(
+it.each([
+    ['organizations', getOrganizations, { data: [] }],
+    [
+        'projects',
+        () => store.dispatch(getProjects.initiate('org-a')).unwrap(),
+        { data: [] },
+    ],
+    ...dataRequests,
+] as const)(
     'JSON is accepted with any content type: %s',
     async (route, send, body) => {
         server.reply(route, {
@@ -97,17 +103,17 @@ it.each(dataRequests)(
 
 describe('errors', () => {
     it('tell what failed', async () => {
-        server.reply('organizations', { status: 500 });
+        server.reply('uploadUrl', { status: 500 });
         server.reply('uploadFile', { status: 403, body: '<Error/>' });
         server.reply('projectKey', { body: { data: [] } });
 
-        expect(await errorOf(getOrganizations())).toBe(
-            'Error: Failed to fetch organizations (500)',
-        );
+        expect(
+            await errorOf(store.dispatch(requestSymbolUploadUrl(project))),
+        ).toBe('Error: Failed to request upload URL (500)');
         expect(await errorOf(upload())).toBe(
             'Error: Failed to upload symbol file (403)',
         );
-        expect(await errorOf(store.dispatch(fetchProjectKey(project)))).toBe(
+        expect(await errorOf(getProjectKey())).toBe(
             'Error: Failed to fetch project key: No project key found for this project',
         );
     });
@@ -184,11 +190,11 @@ describe('crash report', () => {
 });
 
 describe('store', () => {
-    it('keeps no results, errors and files', async () => {
+    it('keeps no results, errors and files of thunks', async () => {
         server.reply('crashReport', { status: 500 });
         const before = store.getState().memfaultApi;
 
-        await getOrganizations();
+        await getProjectKey();
         await upload();
         await errorOf(getCrashReport());
 
@@ -201,14 +207,30 @@ describe('store', () => {
     it('gives each of two simultaneous requests its own reply', async () => {
         const firstReply = deferred<Reply>();
         const secondReply = deferred<Reply>();
-        server.reply('organizations', firstReply.promise, secondReply.promise);
+        server.reply('projectKey', firstReply.promise, secondReply.promise);
 
-        const first = getOrganizations();
-        const second = getOrganizations();
-        secondReply.resolve({ body: { data: [org('b')] } });
-        expect(await second).toEqual([org('b')]);
+        const first = getProjectKey();
+        const second = getProjectKey();
+        secondReply.resolve({ body: { data: [{ token: 'b' }] } });
+        expect(await second).toBe('b');
 
-        firstReply.resolve({ body: { data: [org('a')] } });
-        expect(await first).toEqual([org('a')]);
+        firstReply.resolve({ body: { data: [{ token: 'a' }] } });
+        expect(await first).toBe('a');
+    });
+
+    it('loads the organizations only once', async () => {
+        server.reply('organizations', { body: { data: [org('a')] } });
+
+        expect(await getOrganizations()).toEqual([org('a')]);
+        expect(await getOrganizations()).toEqual([org('a')]);
+        expect(server.requestsTo('organizations')).toHaveLength(1);
+    });
+
+    it('is cleared when the session ends', async () => {
+        await getOrganizations();
+        store.dispatch(endMemfaultSession());
+
+        expect(getAccessToken(store.getState())).toBeUndefined();
+        expect(store.getState().memfaultApi.queries).toEqual({});
     });
 });

@@ -310,6 +310,9 @@ describe('payloads', () => {
 
         expect(dropdown('Organization').selected).toBe('Org a');
         expect(dropdown('Project')).toMatchObject({ selected: '', items: [] });
+        expect(
+            screen.getByText('No projects found for this organization'),
+        ).toBeInTheDocument();
         expect(button('Continue')).toBeDisabled();
         expect(queryButton('Retry')).not.toBeInTheDocument();
         expect(errorReports()).toEqual([]);
@@ -327,17 +330,21 @@ describe('payloads', () => {
         expect(errorReports()).toHaveLength(1);
     });
 
-    // Crashes the screen today
-    it.failing.each([
+    it.each([
         ['missing', {}],
         ['null', { data: null }],
     ])('reports if data of the projects is %s', async (_, body) => {
-        jest.spyOn(console, 'error').mockImplementation();
-        server.reply('projects', { body });
+        server.reply('projects', { body }, { body: { data: [project('a')] } });
         await open();
 
-        expect(button('Retry')).toBeEnabled();
+        expectErrorScreen('No projects found for this organization');
         expect(errorReports()).toHaveLength(1);
+
+        await click(button('Retry'));
+
+        expectReady();
+        expect(server.requestsTo('projects')).toHaveLength(2);
+        expect(server.requestsTo('organizations')).toHaveLength(1);
     });
 });
 
@@ -570,8 +577,7 @@ describe('switching the organization', () => {
         expect(errorReports()).toHaveLength(1);
     });
 
-    // Still offers the project of the old organization today
-    it.failing('cannot continue if the new one has no projects', async () => {
+    it('cannot continue if the new one has no projects', async () => {
         server.reply(
             'projects',
             replyWithProjectsOf({ 'org-a': [project('a1')], 'org-b': [] }),
@@ -581,10 +587,16 @@ describe('switching the organization', () => {
 
         expect(dropdown('Project').items).toEqual([]);
         expect(button('Continue')).toBeDisabled();
+
+        await dropdown('Organization').select('Org a');
+
+        expect(
+            screen.queryByText('No projects found for this organization'),
+        ).not.toBeInTheDocument();
+        expectReady();
     });
 
-    // Combines the new organization with the old project today
-    it.failing('cannot continue while the projects are loading', async () => {
+    it('cannot continue while the projects are loading', async () => {
         await open();
         server.reply('projects', deferred<Reply>().promise);
         await dropdown('Organization').select('Org b');
@@ -592,8 +604,7 @@ describe('switching the organization', () => {
         expect(button('Continue')).toBeDisabled();
     });
 
-    // Loads the projects of the first organization today
-    it.failing('Retry loads the projects of the selected one', async () => {
+    it('Retry loads the projects of the selected one', async () => {
         await open();
         server.reply(
             'projects',
@@ -609,8 +620,7 @@ describe('switching the organization', () => {
         expect(selection()).toEqual(['org-b', 'project-b1']);
     });
 
-    // The late reply overwrites the projects today
-    it.failing('ignores a late reply for the previous one', async () => {
+    it('ignores a late reply for the previous one', async () => {
         server.reply('organizations', {
             body: { data: [org('a', 1), org('b', 2), org('c', 3)] },
         });
@@ -766,8 +776,7 @@ describe('session', () => {
         ).toBe('Bearer token-b');
     });
 
-    // The late reply brings the data of the previous user back today
-    it.failing('ignores a late reply after signing out', async () => {
+    it('ignores a late reply after signing out', async () => {
         signOutWithLauncher();
         const lateReply = deferred<Reply>();
         server.reply('organizations', lateReply.promise, {

@@ -52,6 +52,16 @@ which the launcher uses in its own `app:debug` script. (Not tried yet)
   instead of `HttpError:`.
 - A 401 for a Memfault token which was only just fetched is shown as an error.
   Before, one more token was fetched and the request was sent again.
+- Organizations and projects are queries, which `Authenticate.tsx` uses through
+  hooks. They are cached, and loaded again if the screen was closed for more
+  than a minute. While the projects are loading, the organization can already be
+  changed. Retry repeats only the request which failed.
+- Errors on the Authenticate screen are shown without the context which is only
+  meant for the report. The report always says `Authenticate / connect`, also
+  after switching the organization.
+- Signing in clears the old session before the sign-in instead of after it.
+- The registration does not need a stored access token, because the base query
+  fetches a missing one.
 
 ## Unavoidable differences
 
@@ -68,25 +78,11 @@ Users do not notice these, they only concern the log and the error reports:
 Only the requests themselves use RTK Query. These parts were left out, because
 they change the behaviour. They also solve most of the problems listed below.
 
-- [ ] Turn the endpoints which only read (`getOrganizations`, `getProjects`,
-      `getProjectKey`, `getCrashReport`) into queries. They are mutations,
-      because simultaneous queries for the same data do not all get their own
-      reply. Before doing that, clear the API state when the session ends, see
-      below.
-- [ ] `Authenticate.tsx`: use the generated hooks instead of `connectMemfault`
-      and `fetchProjectsForOrg`. Read the projects from `currentData`, not from
-      `data`, so that the projects of the previous organization are not shown.
-- [ ] `cloudEvaluateSlice.ts`: remove `organizations`, `projects`, `status` and
-      `message` of `memfault`, because the cache contains them.
-- [ ] `TestCrash.tsx`: use `pollingInterval` instead of the polling loop in
-      `crashReportEffects.ts`. Set `keepUnusedDataFor: 0`, ignore results while
-      `isFetching`, and skip the query after an error, because RTK Query
-      continues polling after errors.
-- [ ] When the session ends, dispatch `memfaultApi.util.resetApiState()`
-      together with `resetMemfault()`. Otherwise the next user could see cached
-      data of the previous user.
-- [ ] `DeviceRegistration.tsx`: check only the selected organization and
-      project, not the access token. The base query fetches a missing token.
+- [ ] `TestCrash.tsx`: turn `getCrashReport` into a query and use
+      `pollingInterval` instead of the polling loop in `crashReportEffects.ts`.
+      Set `keepUnusedDataFor: 0`, ignore results while `isFetching`, and skip
+      the query after an error, because RTK Query continues polling after
+      errors.
 - [ ] Combine the three requests for uploading symbols into one endpoint.
 
 ## TODO: session
@@ -94,24 +90,13 @@ they change the behaviour. They also solve most of the problems listed below.
 - [ ] Signing out while a token is being fetched: the late reply stores the
       token of the previous user, and the next user would use it. Possible fix:
       abort the running requests when the session is cleared. (No test yet)
-- [ ] Signing out while organizations or projects are loading: the late reply
-      brings the data of the previous user back. (`it.failing`)
 - [ ] A token reply without `access_token` leads to requests with
       `Bearer undefined`. It should be an error. (`it.failing`)
-- [ ] Signing in clears the session after the sign-in instead of before it, so
-      organizations and projects may be loaded twice.
 
 ## TODO: organizations and projects
 
-- [ ] A projects reply without `data` crashes the screen. It should show an
-      error. (`it.failing`)
-- [ ] Continue stays enabled with the old project while the projects of a newly
-      selected organization are loading. (`it.failing`)
-- [ ] The same happens if the new organization has no projects. (`it.failing`)
-- [ ] Retry after a failed switch loads the projects of the first organization
-      instead of the selected one. (`it.failing`)
-- [ ] Switching quickly between organizations: a late reply for the previous one
-      overwrites the projects of the selected one. (`it.failing`)
+- [ ] Skip after a failed switch continues with the new organization but the
+      project of the previous one.
 - [ ] Only the first page of organizations and projects is loaded. According to
       the Memfault documentation most lists have pages with 20 entries by
       default, but it does not say so for these two endpoints.
@@ -124,7 +109,7 @@ they change the behaviour. They also solve most of the problems listed below.
 
 - [ ] `reportEvaluateError` changes the message of the error, so users see
       internal context like
-      `Error: [Authenticate / connect] Failed to fetch projects (500)`.
+      `Error: [Device registration / register] Device registration failed (500)`.
 - [ ] Replies without the expected fields lead to texts like
       `TypeError: Cannot read properties of undefined`. They should be a proper
       error. RTK Query also logs them as unhandled errors.

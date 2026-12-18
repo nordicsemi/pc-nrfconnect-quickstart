@@ -7,20 +7,25 @@
 import fs from 'node:fs';
 
 import { createStore } from '../../../app/store';
-import { getFinishedCrash } from '../helpers';
+import { getFinishedCrash, toError } from '../helpers';
 import {
     fetchCrashReport,
-    fetchOrganizations,
     fetchProjectKey,
-    fetchProjects,
     finalizeSymbolFile,
+    memfaultApi,
     postRegisterDevice,
-    provisionAccount,
     requestSymbolUploadUrl,
     uploadSymbolBinary,
 } from '../memfaultApi';
 import { setAccessToken } from '../memfaultSlice';
 import { type RegisterDeviceParams, type SoftwareVersion } from '../types';
+
+const { endpoints } = memfaultApi;
+
+const failWith =
+    (message: string) => (error: Parameters<typeof toError>[1]) => {
+        throw toError(message, error);
+    };
 
 /**
  * The only place where the unit tests touch the implementation of the API. When
@@ -37,11 +42,21 @@ export const createApiClient = (accessToken?: string) => {
 
     return {
         getOrganizations: async () => {
-            await dispatch(provisionAccount());
-            return dispatch(fetchOrganizations());
+            await dispatch(endpoints.provisionAccount.initiate())
+                .unwrap()
+                .catch(failWith('Failed to obtain your Memfault account'));
+            return dispatch(endpoints.getOrganizations.initiate())
+                .unwrap()
+                .catch(failWith('Failed to fetch organizations'));
         },
 
-        getProjects: (orgSlug: string) => dispatch(fetchProjects(orgSlug)),
+        // Each call sends a request
+        getProjects: (orgSlug: string) =>
+            dispatch(
+                endpoints.getProjects.initiate(orgSlug, { forceRefetch: true }),
+            )
+                .unwrap()
+                .catch(failWith('Failed to fetch projects')),
 
         getProjectKey: (orgSlug: string, projectSlug: string) =>
             dispatch(fetchProjectKey({ orgSlug, projectSlug })),

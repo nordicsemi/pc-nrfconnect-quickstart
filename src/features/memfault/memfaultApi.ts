@@ -6,8 +6,10 @@
 
 import { createApi } from '@reduxjs/toolkit/query/react';
 
+import { type AppThunk } from '../../app/store';
 import { baseQuery, MYNORDIC_BASE } from './baseQuery';
 import { asThunk, mapCrash, projectsUrl, projectUrl } from './helpers';
+import { resetMemfault } from './memfaultSlice';
 import {
     type CrashReportReply,
     type CrashReportResult,
@@ -20,14 +22,15 @@ import {
     type SymbolUploadUrl,
 } from './types';
 
-// All endpoints are mutations, also those which only read. With queries,
-// simultaneous requests for the same data do not all get their own reply.
-// Using queries is a TODO in REFACTORING_NOTES.md.
+// `getProjectKey` and `getCrashReport` only read, but are mutations, because
+// each call needs its own, fresh reply. Queries share and cache replies.
 export const memfaultApi = createApi({
     reducerPath: 'memfaultApi',
     baseQuery,
     endpoints: builder => ({
-        provisionAccount: builder.mutation<unknown, NoArgument>({
+        // A query although it is a POST: it only makes sure that the account
+        // exists, so it can be repeated, and the other queries can wait for it
+        provisionAccount: builder.query<unknown, NoArgument>({
             query: () => ({
                 url: `${MYNORDIC_BASE}/me`,
                 method: 'POST',
@@ -35,7 +38,7 @@ export const memfaultApi = createApi({
             }),
         }),
 
-        getOrganizations: builder.mutation<Organization[], NoArgument>({
+        getOrganizations: builder.query<Organization[], NoArgument>({
             query: () => ({
                 url: '/organizations',
                 auth: 'memfaultToken',
@@ -43,7 +46,7 @@ export const memfaultApi = createApi({
             transformResponse: ({ data }: { data: Organization[] }) => data,
         }),
 
-        getProjects: builder.mutation<Project[], string>({
+        getProjects: builder.query<Project[], string>({
             query: orgSlug => ({
                 url: projectsUrl(orgSlug),
                 auth: 'memfaultToken',
@@ -167,20 +170,20 @@ export const memfaultApi = createApi({
     }),
 });
 
+export const {
+    useProvisionAccountQuery,
+    useGetOrganizationsQuery,
+    useGetProjectsQuery,
+} = memfaultApi;
+
+// Also clears the cache, so that the next user does not see the data of this one
+export const endMemfaultSession = (): AppThunk => dispatch => {
+    dispatch(resetMemfault());
+    dispatch(memfaultApi.util.resetApiState());
+};
+
 const { endpoints } = memfaultApi;
 
-export const provisionAccount = asThunk(
-    endpoints.provisionAccount,
-    'Failed to obtain your Memfault account',
-);
-export const fetchOrganizations = asThunk(
-    endpoints.getOrganizations,
-    'Failed to fetch organizations',
-);
-export const fetchProjects = asThunk(
-    endpoints.getProjects,
-    'Failed to fetch projects',
-);
 export const fetchProjectKey = asThunk(
     endpoints.getProjectKey,
     'Failed to fetch project key',

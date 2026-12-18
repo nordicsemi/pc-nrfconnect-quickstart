@@ -24,8 +24,9 @@ const slice = createSlice({
         setAccessToken: (state, { payload }: PayloadAction<string>) => {
             state.accessToken = payload;
         },
-        // Ends the session. Flows which store data of the session should also
-        // handle this action in their own slice.
+        // Dispatch `endMemfaultSession` instead, which also clears the cache.
+        // Flows which store data of the session should also handle this action
+        // in their own slice.
         resetMemfault: () => initialState,
     },
     extraReducers: builder => {
