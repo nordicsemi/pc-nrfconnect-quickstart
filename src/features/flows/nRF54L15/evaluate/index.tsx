@@ -10,13 +10,13 @@ import { inMain as auth } from '@nordicsemiconductor/pc-nrfconnect-shared/ipc/au
 
 import { useAppDispatch, useAppSelector } from '../../../../app/store';
 import telemetryThunk from '../../../flow/telemetryThunk';
+import { resetMemfault } from '../../../memfault/memfaultSlice';
 import Authenticate from './Authenticate';
 import {
     CloudSubStep,
     cloudSubStepTelemetryName,
     getDeviceInfo,
     getSubStep,
-    resetMemfault,
     setSubStep,
 } from './cloudEvaluateSlice';
 import { fetchDeviceInfo } from './deviceInfoEffects';

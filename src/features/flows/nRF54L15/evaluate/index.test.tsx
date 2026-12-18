@@ -9,6 +9,18 @@ import { act, fireEvent, screen } from '@testing-library/react';
 
 import { type Choice, setChoice } from '../../../device/deviceSlice';
 import { getCurrentStepIndex } from '../../../flow/flowSlice';
+import { getAccessToken } from '../../../memfault/memfaultSlice';
+import {
+    changeAuthStatus,
+    setAuthStatus,
+} from '../../../memfault/test/fakeAuth';
+import {
+    deferred,
+    type FakeServer,
+    org,
+    project,
+    type Reply,
+} from '../../../memfault/test/fakeServer';
 import CloudEvaluate from '.';
 import {
     CloudSubStep,
@@ -20,14 +32,6 @@ import {
     setSubStep,
 } from './cloudEvaluateSlice';
 import { readDeviceInfo } from './device';
-import { changeAuthStatus, setAuthStatus } from './test/fakeAuth';
-import {
-    deferred,
-    type FakeServer,
-    org,
-    project,
-    type Reply,
-} from './test/fakeServer';
 import {
     button,
     choice,
@@ -41,7 +45,7 @@ import {
 } from './test/setup';
 
 jest.mock('@nordicsemiconductor/pc-nrfconnect-shared/ipc/auth', () =>
-    jest.requireActual('./test/fakeAuth'),
+    jest.requireActual('../../../memfault/test/fakeAuth'),
 );
 jest.mock('./device');
 jest.mock('../../../device/deviceLib');
@@ -95,7 +99,7 @@ const subStep = () => getSubStep(store.getState());
 
 const expectNoSession = () => {
     const memfault = getMemfault(store.getState());
-    expect(memfault.accessToken).toBeUndefined();
+    expect(getAccessToken(store.getState())).toBeUndefined();
     expect(memfault.selectedOrgSlug).toBeUndefined();
     expect(memfault.selectedProjectSlug).toBeUndefined();
     expect(getRegistration(store.getState()).status).toBe('idle');

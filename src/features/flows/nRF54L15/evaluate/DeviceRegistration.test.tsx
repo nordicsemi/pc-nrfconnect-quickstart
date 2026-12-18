@@ -8,11 +8,21 @@ import React from 'react';
 import { act, fireEvent, screen } from '@testing-library/react';
 
 import { getCurrentStepIndex } from '../../../flow/flowSlice';
+import { setAccessToken } from '../../../memfault/memfaultSlice';
+import {
+    conflict,
+    failures,
+    unauthorized,
+} from '../../../memfault/test/failures';
+import {
+    deferred,
+    type FakeServer,
+    type Reply,
+} from '../../../memfault/test/fakeServer';
 import {
     CloudSubStep,
     getRegistration,
     getSubStep,
-    setAccessToken,
     setDeviceInfo,
     setSelectedOrgSlug,
     setSelectedProjectSlug,
@@ -20,8 +30,6 @@ import {
 } from './cloudEvaluateSlice';
 import { readDeviceInfo } from './device';
 import DeviceRegistration from './DeviceRegistration';
-import { conflict, failures, unauthorized } from './test/failures';
-import { deferred, type FakeServer, type Reply } from './test/fakeServer';
 import {
     button,
     createTestStore,
@@ -36,7 +44,7 @@ import {
 } from './test/setup';
 
 jest.mock('@nordicsemiconductor/pc-nrfconnect-shared/ipc/auth', () =>
-    jest.requireActual('./test/fakeAuth'),
+    jest.requireActual('../../../memfault/test/fakeAuth'),
 );
 jest.mock('./device');
 jest.mock('../../../device/deviceLib');

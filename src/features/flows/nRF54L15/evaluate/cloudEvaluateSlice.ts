@@ -8,12 +8,13 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 import { type RootState } from '../../../../app/store';
 import { setChoice } from '../../../device/deviceSlice';
+import { resetMemfault } from '../../../memfault/memfaultSlice';
 import {
-    type AsyncStatus,
     type CrashReport,
     type Organization,
     type Project,
-} from './types';
+} from '../../../memfault/types';
+import { type AsyncStatus } from './types';
 
 export enum CloudSubStep {
     ESTABLISH_CONNECTION,
@@ -63,7 +64,6 @@ interface RegistrationState {
 
 interface MemfaultState {
     status: AsyncStatus;
-    accessToken?: string;
     organizations: Organization[];
     projects: Project[];
     selectedOrgSlug?: string;
@@ -164,9 +164,6 @@ const slice = createSlice({
             state.memfault.organizations = payload.organizations;
             state.memfault.projects = payload.projects;
         },
-        setAccessToken: (state, { payload }: PayloadAction<string>) => {
-            state.memfault.accessToken = payload;
-        },
         setProjects: (
             state,
             {
@@ -189,16 +186,15 @@ const slice = createSlice({
             }
             state.memfault.selectedProjectSlug = payload;
         },
-
-        resetMemfault: state => {
-            state.memfault = initialMemfault;
-            state.registration = { status: 'idle' };
-        },
         reset: () => initialState,
     },
     extraReducers: builder => {
         // Resets when device or FW are changed.
         builder.addCase(setChoice, () => initialState);
+        builder.addCase(resetMemfault, state => {
+            state.memfault = initialMemfault;
+            state.registration = { status: 'idle' };
+        });
     },
 });
 
@@ -213,13 +209,11 @@ export const {
     setCrashReport,
     setRegistration,
     setMemfaultLoading,
-    setAccessToken,
     setMemfaultError,
     setMemfaultSuccess,
     setProjects,
     setSelectedOrgSlug,
     setSelectedProjectSlug,
-    resetMemfault,
     reset,
 } = slice.actions;
 

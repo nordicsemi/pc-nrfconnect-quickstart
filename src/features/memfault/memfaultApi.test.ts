@@ -4,8 +4,7 @@
  * SPDX-License-Identifier: LicenseRef-Nordic-4-Clause
  */
 
-import { createStore } from '../../../../app/store';
-import { setAccessToken } from './cloudEvaluateSlice';
+import { createStore } from '../../app/store';
 import {
     fetchCrashReport,
     fetchOrganizations,
@@ -15,6 +14,7 @@ import {
     requestSymbolUploadUrl,
     uploadSymbolBinary,
 } from './memfaultApi';
+import { setAccessToken } from './memfaultSlice';
 import { exactFailures } from './test/failures';
 import { resetFakeAuth } from './test/fakeAuth';
 import {

@@ -6,8 +6,7 @@
 
 import fs from 'node:fs';
 
-import { createStore } from '../../../../../app/store';
-import { setAccessToken } from '../cloudEvaluateSlice';
+import { createStore } from '../../../app/store';
 import {
     fetchCrashReport,
     fetchOrganizations,
@@ -20,6 +19,7 @@ import {
     requestSymbolUploadUrl,
     uploadSymbolBinary,
 } from '../memfaultApi';
+import { setAccessToken } from '../memfaultSlice';
 import { type RegisterDeviceParams, type SoftwareVersion } from '../types';
 
 /**

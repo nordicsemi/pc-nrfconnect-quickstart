@@ -8,16 +8,7 @@ import { persistNickname } from '@nordicsemiconductor/pc-nrfconnect-shared';
 
 import { reset as resetDevice } from '../../../device/deviceLib';
 import { type Choice, setChoice } from '../../../device/deviceSlice';
-import {
-    getRegistration,
-    setAccessToken,
-    setDeviceInfo,
-    setDeviceInfoError,
-    setSelectedOrgSlug,
-    setSelectedProjectSlug,
-} from './cloudEvaluateSlice';
-import { setDeviceProjectKey } from './device';
-import { registerDevice } from './registrationEffects';
+import { setAccessToken } from '../../../memfault/memfaultSlice';
 import {
     conflict,
     emptySuccesses,
@@ -25,14 +16,23 @@ import {
     refreshFailures,
     unauthorized,
     unusableReplies,
-} from './test/failures';
+} from '../../../memfault/test/failures';
 import {
     type FakeServer,
     paging,
     type Reply,
     type RouteName,
     UPLOAD_URL,
-} from './test/fakeServer';
+} from '../../../memfault/test/fakeServer';
+import {
+    getRegistration,
+    setDeviceInfo,
+    setDeviceInfoError,
+    setSelectedOrgSlug,
+    setSelectedProjectSlug,
+} from './cloudEvaluateSlice';
+import { setDeviceProjectKey } from './device';
+import { registerDevice } from './registrationEffects';
 import {
     choice,
     createTestStore,
@@ -46,7 +46,7 @@ import {
 } from './test/setup';
 
 jest.mock('@nordicsemiconductor/pc-nrfconnect-shared/ipc/auth', () =>
-    jest.requireActual('./test/fakeAuth'),
+    jest.requireActual('../../../memfault/test/fakeAuth'),
 );
 jest.mock('./device');
 jest.mock('../../../device/deviceLib');

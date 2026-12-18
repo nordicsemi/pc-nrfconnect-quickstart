@@ -5,8 +5,11 @@
  */
 
 import { type AppThunk } from '../../../../app/store';
-import { fetchCrashReport, getFinishedCrash } from './memfaultApi';
-import { type CrashReport } from './types';
+import {
+    fetchCrashReport,
+    getFinishedCrash,
+} from '../../../memfault/memfaultApi';
+import { type CrashReport } from '../../../memfault/types';
 
 const POLL_INTERVAL_MS = 5000;
 

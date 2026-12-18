@@ -7,28 +7,22 @@
 import React from 'react';
 import { act, fireEvent, screen } from '@testing-library/react';
 
-import Authenticate from './Authenticate';
 import {
-    CloudSubStep,
-    getMemfault,
-    getRegistration,
-    getSubStep,
+    getAccessToken,
     setAccessToken,
-    setRegistration,
-    setSubStep,
-} from './cloudEvaluateSlice';
+} from '../../../memfault/memfaultSlice';
 import {
     conflict,
     failures,
     refreshFailures,
     unauthorized,
     unusableReplies,
-} from './test/failures';
+} from '../../../memfault/test/failures';
 import {
     changeAuthStatus,
     inMain as auth,
     setAuthStatus,
-} from './test/fakeAuth';
+} from '../../../memfault/test/fakeAuth';
 import {
     deferred,
     type FakeServer,
@@ -37,7 +31,16 @@ import {
     project,
     type RecordedRequest,
     type Reply,
-} from './test/fakeServer';
+} from '../../../memfault/test/fakeServer';
+import Authenticate from './Authenticate';
+import {
+    CloudSubStep,
+    getMemfault,
+    getRegistration,
+    getSubStep,
+    setRegistration,
+    setSubStep,
+} from './cloudEvaluateSlice';
 import {
     button,
     createTestStore,
@@ -50,7 +53,7 @@ import {
 } from './test/setup';
 
 jest.mock('@nordicsemiconductor/pc-nrfconnect-shared/ipc/auth', () =>
-    jest.requireActual('./test/fakeAuth'),
+    jest.requireActual('../../../memfault/test/fakeAuth'),
 );
 jest.mock('./device');
 jest.mock('../../../device/deviceLib');
@@ -729,7 +732,7 @@ describe('session', () => {
         await click(button('Sign out'));
 
         expect(selection()).toEqual([undefined, undefined]);
-        expect(getMemfault(store.getState()).accessToken).toBeUndefined();
+        expect(getAccessToken(store.getState())).toBeUndefined();
         expect(screen.queryByText('Organization')).not.toBeInTheDocument();
         expect(button('Continue')).toBeDisabled();
     });

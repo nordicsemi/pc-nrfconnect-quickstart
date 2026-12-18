@@ -8,6 +8,17 @@ import React from 'react';
 import { act, fireEvent, screen } from '@testing-library/react';
 
 import {
+    conflict,
+    failures,
+    unauthorized,
+    unusableReplies,
+} from '../../../memfault/test/failures';
+import {
+    deferred,
+    type FakeServer,
+    type Reply,
+} from '../../../memfault/test/fakeServer';
+import {
     CloudSubStep,
     getCrashReport,
     getCrashReportBaselineDate,
@@ -19,13 +30,6 @@ import {
     setSubStep,
 } from './cloudEvaluateSlice';
 import { readDeviceInfo } from './device';
-import {
-    conflict,
-    failures,
-    unauthorized,
-    unusableReplies,
-} from './test/failures';
-import { deferred, type FakeServer, type Reply } from './test/fakeServer';
 import {
     button,
     createTestStore,
@@ -41,7 +45,7 @@ import {
 import TestCrash from './TestCrash';
 
 jest.mock('@nordicsemiconductor/pc-nrfconnect-shared/ipc/auth', () =>
-    jest.requireActual('./test/fakeAuth'),
+    jest.requireActual('../../../memfault/test/fakeAuth'),
 );
 jest.mock('./device');
 jest.mock('../../../device/deviceLib');

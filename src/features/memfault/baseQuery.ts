@@ -13,8 +13,8 @@ import {
     fetchBaseQuery,
 } from '@reduxjs/toolkit/query/react';
 
-import { type RootState } from '../../../../app/store';
-import { getMemfault, setAccessToken } from './cloudEvaluateSlice';
+import { type RootState } from '../../app/store';
+import { getAccessToken, setAccessToken } from './memfaultSlice';
 
 const API_BASE = 'https://api.memfault.com/api/v0';
 export const MYNORDIC_BASE = 'https://api.memfault.com/mynordic';
@@ -189,7 +189,7 @@ const sendWithMemfaultToken = async (
     api: BaseQueryApi,
 ) => {
     const token =
-        getMemfault(api.getState() as RootState).accessToken ||
+        getAccessToken(api.getState() as RootState) ||
         (await refreshMemfaultToken(api));
 
     try {

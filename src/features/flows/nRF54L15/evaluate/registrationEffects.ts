@@ -20,18 +20,18 @@ import {
     getSelectedDeviceUnsafely,
 } from '../../../device/deviceSlice';
 import {
-    getDeviceInfo,
-    getMemfault,
-    setRegistration,
-} from './cloudEvaluateSlice';
-import { setDeviceProjectKey } from './device';
-import {
     fetchProjectKey,
     finalizeSymbolFile,
     postRegisterDevice,
     requestSymbolUploadUrl,
     uploadSymbolBinary,
-} from './memfaultApi';
+} from '../../../memfault/memfaultApi';
+import {
+    getDeviceInfo,
+    getMemfault,
+    setRegistration,
+} from './cloudEvaluateSlice';
+import { setDeviceProjectKey } from './device';
 import { reportEvaluateError } from './reportError';
 
 const HARDWARE_VERSION_FALLBACK = 'nrf54l15dk';

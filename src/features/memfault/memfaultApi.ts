@@ -8,7 +8,7 @@ import describeError from '@nordicsemiconductor/pc-nrfconnect-shared/src/logging
 import { type AnyAction, type ThunkAction } from '@reduxjs/toolkit';
 import { createApi } from '@reduxjs/toolkit/query/react';
 
-import { type AppThunk, type RootState } from '../../../../app/store';
+import { type AppThunk, type RootState } from '../../app/store';
 import {
     type ApiError,
     asObject,

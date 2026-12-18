@@ -18,8 +18,9 @@ import {
 import steps from '../common/steps/stepReducers';
 import device from '../features/device/deviceSlice';
 import flowProgress from '../features/flow/flowSlice';
-import { memfaultApi } from '../features/flows/nRF54L15/evaluate/memfaultApi';
 import flows from '../features/flows/reducers';
+import { memfaultApi } from '../features/memfault/memfaultApi';
+import memfault from '../features/memfault/memfaultSlice';
 
 const ifBuiltForDevelopment = <X>(value: X) =>
     process.env.NODE_ENV === 'development' ? value : undefined;
@@ -31,6 +32,7 @@ export const createStore = () =>
             flowProgress,
             steps,
             flows,
+            memfault,
             [memfaultApi.reducerPath]: memfaultApi.reducer,
         },
         devTools: {

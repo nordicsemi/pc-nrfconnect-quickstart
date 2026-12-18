@@ -12,6 +12,7 @@ import { Back } from '../../../../common/Back';
 import Link from '../../../../common/Link';
 import Main from '../../../../common/Main';
 import { Next, Skip } from '../../../../common/Next';
+import { getAccessToken } from '../../../memfault/memfaultSlice';
 import {
     getDeviceInfo,
     getMemfault,
@@ -49,6 +50,7 @@ const RegistrationStageIcon = ({
 
 export default ({ vComIndex }: { vComIndex: number }) => {
     const dispatch = useAppDispatch();
+    const accessToken = useAppSelector(getAccessToken);
     const memfault = useAppSelector(getMemfault);
     const deviceInfo = useAppSelector(getDeviceInfo);
     const registration = useAppSelector(getRegistration);
@@ -57,7 +59,7 @@ export default ({ vComIndex }: { vComIndex: number }) => {
     const successMessageRef = useRef<HTMLDivElement>(null);
 
     const hasAuth =
-        !!memfault.accessToken &&
+        !!accessToken &&
         !!memfault.selectedOrgSlug &&
         !!memfault.selectedProjectSlug;
     const hasSn = deviceInfo.status === 'success' && !!deviceInfo.serialNumber;

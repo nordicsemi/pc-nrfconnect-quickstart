@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: LicenseRef-Nordic-4-Clause
  */
 
-import { createStore } from '../../../../app/store';
+import { createStore } from '../../app/store';
 import {
     type ApiError,
     type ApiRequest,
@@ -12,7 +12,7 @@ import {
     MYNORDIC_BASE,
     toError,
 } from './baseQuery';
-import { getMemfault, setAccessToken } from './cloudEvaluateSlice';
+import { getAccessToken, setAccessToken } from './memfaultSlice';
 import {
     conflict,
     emptySuccesses,
@@ -88,7 +88,7 @@ const run = (
         ),
     );
 
-const storedToken = () => getMemfault(store.getState()).accessToken;
+const storedToken = () => getAccessToken(store.getState());
 const authorizations = () =>
     server.requests.map(({ route, headers }) => [route, headers.authorization]);
 

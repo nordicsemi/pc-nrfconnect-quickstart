@@ -23,9 +23,12 @@ import {
     setChoice,
 } from '../../../../device/deviceSlice';
 import { setFlow } from '../../../../flow/flowSlice';
+import { resetFakeAuth } from '../../../../memfault/test/fakeAuth';
+import {
+    type FakeServer,
+    startFakeServer,
+} from '../../../../memfault/test/fakeServer';
 import { readDeviceInfo, setDeviceName, setDeviceProjectKey } from '../device';
-import { resetFakeAuth } from './fakeAuth';
-import { type FakeServer, startFakeServer } from './fakeServer';
 
 export const VCOM_INDEX = 1;
 export const ELF = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x00, 0xff, 0x0a]);

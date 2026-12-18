@@ -8,16 +8,16 @@ import describeError from '@nordicsemiconductor/pc-nrfconnect-shared/src/logging
 
 import { type AppThunk } from '../../../../app/store';
 import {
+    fetchOrganizations,
+    fetchProjects,
+    provisionAccount,
+} from '../../../memfault/memfaultApi';
+import {
     setMemfaultError,
     setMemfaultLoading,
     setMemfaultSuccess,
     setProjects,
 } from './cloudEvaluateSlice';
-import {
-    fetchOrganizations,
-    fetchProjects,
-    provisionAccount,
-} from './memfaultApi';
 import { reportEvaluateError } from './reportError';
 
 export const connectMemfault =

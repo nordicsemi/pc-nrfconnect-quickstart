@@ -6,6 +6,7 @@
 
 import { createStore } from '../../../../app/store';
 import { type Choice, setChoice } from '../../../device/deviceSlice';
+import { resetMemfault } from '../../../memfault/memfaultSlice';
 import {
     CloudSubStep,
     getCrashReport,
@@ -17,8 +18,6 @@ import {
     nextSubStep,
     prevSubStep,
     reset,
-    resetMemfault,
-    setAccessToken,
     setCrashReport,
     setCrashReportBaselineDate,
     setDeviceInfo,
@@ -38,7 +37,6 @@ const filledStore = () => {
     store.dispatch(setDeviceInfo({ serialNumber: 'SN1' }));
     store.dispatch(setCrashReportBaselineDate('2026-12-01'));
     store.dispatch(setCrashReport(crash));
-    store.dispatch(setAccessToken('token'));
     store.dispatch(setSelectedOrgSlug('org-a'));
     store.dispatch(setSelectedProjectSlug('project-a'));
     store.dispatch(setRegistration({ status: 'success', key: 'key' }));
@@ -47,7 +45,6 @@ const filledStore = () => {
 
 const expectNoSession = (store: ReturnType<typeof createStore>) => {
     const memfault = getMemfault(store.getState());
-    expect(memfault.accessToken).toBeUndefined();
     expect(memfault.selectedOrgSlug).toBeUndefined();
     expect(memfault.selectedProjectSlug).toBeUndefined();
     expect(getRegistration(store.getState())).toEqual({ status: 'idle' });

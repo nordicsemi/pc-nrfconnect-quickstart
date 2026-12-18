@@ -7,17 +7,20 @@
 import React from 'react';
 import { screen } from '@testing-library/react';
 
+import { setAccessToken } from '../../../memfault/memfaultSlice';
+import { exactFailures } from '../../../memfault/test/failures';
+import { inMain as auth, setAuthStatus } from '../../../memfault/test/fakeAuth';
+import {
+    type FakeServer,
+    type RouteName,
+} from '../../../memfault/test/fakeServer';
 import Authenticate from './Authenticate';
 import {
-    setAccessToken,
     setDeviceInfo,
     setSelectedOrgSlug,
     setSelectedProjectSlug,
 } from './cloudEvaluateSlice';
 import DeviceRegistration from './DeviceRegistration';
-import { exactFailures } from './test/failures';
-import { inMain as auth, setAuthStatus } from './test/fakeAuth';
-import { type FakeServer, type RouteName } from './test/fakeServer';
 import {
     createTestStore,
     deviceInfo,
@@ -34,7 +37,7 @@ import TestCrash from './TestCrash';
 // makes sure that nobody changes the complete texts by accident.
 
 jest.mock('@nordicsemiconductor/pc-nrfconnect-shared/ipc/auth', () =>
-    jest.requireActual('./test/fakeAuth'),
+    jest.requireActual('../../../memfault/test/fakeAuth'),
 );
 jest.mock('./device');
 jest.mock('../../../device/deviceLib');

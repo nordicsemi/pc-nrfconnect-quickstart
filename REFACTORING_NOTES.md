@@ -4,7 +4,9 @@ The refactoring keeps the behaviour exactly as it is. This file lists the
 problems which existed before and are **not** fixed by it, so that they can be
 fixed separately.
 
-All paths are relative to `src/features/flows/nRF54L15/evaluate/`.
+Paths are relative to `src/features/flows/nRF54L15/evaluate/`. The API itself
+(`baseQuery.ts`, `memfaultApi.ts`, `memfaultSlice.ts`) is shared by all flows
+and is in `src/features/memfault/`.
 
 ## TODO: manual test
 

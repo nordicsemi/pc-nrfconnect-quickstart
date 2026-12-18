@@ -5,18 +5,18 @@
  */
 
 import { createStore } from '../../../../app/store';
-import { fetchCrashBaseline, pollForNewCrash } from './crashReportEffects';
 import {
     deferred,
     type FakeServer,
     type Reply,
     startFakeServer,
-} from './test/fakeServer';
+} from '../../../memfault/test/fakeServer';
+import { fetchCrashBaseline, pollForNewCrash } from './crashReportEffects';
 
 // Polling and the comparison of crashes is tested in TestCrash.test.tsx
 
 jest.mock('@nordicsemiconductor/pc-nrfconnect-shared/ipc/auth', () =>
-    jest.requireActual('./test/fakeAuth'),
+    jest.requireActual('../../../memfault/test/fakeAuth'),
 );
 
 let server: FakeServer;

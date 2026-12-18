@@ -24,12 +24,12 @@ import { Back } from '../../../../common/Back';
 import Main from '../../../../common/Main';
 import { Next, Skip } from '../../../../common/Next';
 import telemetryThunk from '../../../flow/telemetryThunk';
+import { resetMemfault } from '../../../memfault/memfaultSlice';
 import { connectMemfault, fetchProjectsForOrg } from './authEffects';
 import {
     getMemfault,
     nextSubStep,
     prevSubStep,
-    resetMemfault,
     setSelectedOrgSlug,
     setSelectedProjectSlug,
 } from './cloudEvaluateSlice';
