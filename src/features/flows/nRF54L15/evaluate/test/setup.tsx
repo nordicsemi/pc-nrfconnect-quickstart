@@ -12,7 +12,7 @@ import {
     telemetry,
 } from '@nordicsemiconductor/pc-nrfconnect-shared';
 import { act, render, screen } from '@testing-library/react';
-import fs from 'fs';
+import fs from 'node:fs';
 
 import { createStore } from '../../../../../app/store';
 import { reset as resetDevice } from '../../../../device/deviceLib';

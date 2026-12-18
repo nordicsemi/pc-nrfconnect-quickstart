@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: LicenseRef-Nordic-4-Clause
  */
 
-import fs from 'fs';
+import fs from 'node:fs';
 
 import { createStore } from '../../../../../app/store';
 import { setAccessToken } from '../cloudEvaluateSlice';

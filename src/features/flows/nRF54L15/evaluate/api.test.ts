@@ -5,7 +5,7 @@
  */
 
 import { describeError } from '@nordicsemiconductor/pc-nrfconnect-shared';
-import fs from 'fs';
+import fs from 'node:fs';
 
 import { type ApiClient, createApiClient } from './test/apiClient';
 import {
