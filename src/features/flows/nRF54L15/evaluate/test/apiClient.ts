@@ -9,14 +9,18 @@ import fs from 'fs';
 import { createStore } from '../../../../../app/store';
 import { setAccessToken } from '../cloudEvaluateSlice';
 import {
+    fetchCrashReport,
+    fetchOrganizations,
+    fetchProjectKey,
+    fetchProjects,
+    finalizeSymbolFile,
     getFinishedCrash,
-    memfaultApi,
-    resultOf,
-    untracked,
+    postRegisterDevice,
+    provisionAccount,
+    requestSymbolUploadUrl,
+    uploadSymbolBinary,
 } from '../memfaultApi';
 import { type RegisterDeviceParams, type SoftwareVersion } from '../types';
-
-const api = memfaultApi.endpoints;
 
 /**
  * The only place where the unit tests touch the implementation of the API. When
@@ -33,40 +37,20 @@ export const createApiClient = (accessToken?: string) => {
 
     return {
         getOrganizations: async () => {
-            await resultOf(
-                dispatch(api.provisionAccount.initiate(undefined, untracked)),
-            );
-            return resultOf(
-                dispatch(api.getOrganizations.initiate(undefined, untracked)),
-            );
+            await dispatch(provisionAccount());
+            return dispatch(fetchOrganizations());
         },
 
-        getProjects: (orgSlug: string) =>
-            resultOf(dispatch(api.getProjects.initiate(orgSlug, untracked))),
+        getProjects: (orgSlug: string) => dispatch(fetchProjects(orgSlug)),
 
         getProjectKey: (orgSlug: string, projectSlug: string) =>
-            resultOf(
-                dispatch(
-                    api.getProjectKey.initiate(
-                        { orgSlug, projectSlug },
-                        untracked,
-                    ),
-                ),
-            ),
+            dispatch(fetchProjectKey({ orgSlug, projectSlug })),
 
         registerDevice: (
             orgSlug: string,
             projectSlug: string,
             params: RegisterDeviceParams,
-        ) =>
-            resultOf(
-                dispatch(
-                    api.registerDevice.initiate(
-                        { orgSlug, projectSlug, ...params },
-                        untracked,
-                    ),
-                ),
-            ),
+        ) => dispatch(postRegisterDevice({ orgSlug, projectSlug, ...params })),
 
         uploadSymbols: async (
             orgSlug: string,
@@ -76,34 +60,22 @@ export const createApiClient = (accessToken?: string) => {
         ) => {
             const project = { orgSlug, projectSlug };
             const bytes = await fs.promises.readFile(elfPath);
-            const { uploadUrl, uploadToken } = await resultOf(
-                dispatch(
-                    api.requestSymbolUploadUrl.initiate(project, untracked),
-                ),
+            const { uploadUrl, uploadToken } = await dispatch(
+                requestSymbolUploadUrl(project),
             );
-            await resultOf(
-                dispatch(
-                    api.uploadSymbolBinary.initiate(
-                        { uploadUrl, bytes },
-                        untracked,
-                    ),
-                ),
-            );
-            await resultOf(
-                dispatch(
-                    api.finalizeSymbolFile.initiate(
-                        { ...project, uploadToken, softwareVersion },
-                        untracked,
-                    ),
-                ),
+            await dispatch(uploadSymbolBinary({ uploadUrl, bytes }));
+            await dispatch(
+                finalizeSymbolFile({
+                    ...project,
+                    uploadToken,
+                    softwareVersion,
+                }),
             );
         },
 
         // Returns the date of the newest finished crash
         getCrashBaseline: async (deviceSerial: string) => {
-            const report = await resultOf(
-                dispatch(api.getCrashReport.initiate(deviceSerial, untracked)),
-            );
+            const report = await dispatch(fetchCrashReport(deviceSerial));
             return getFinishedCrash(report)?.capturedDate ?? null;
         },
     };

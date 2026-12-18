@@ -4,76 +4,34 @@
  * SPDX-License-Identifier: LicenseRef-Nordic-4-Clause
  */
 
-import { inMain as auth } from '@nordicsemiconductor/pc-nrfconnect-shared/ipc/auth';
 import describeError from '@nordicsemiconductor/pc-nrfconnect-shared/src/logging/describeError';
 
 import { type AppThunk } from '../../../../app/store';
-import { fetchMemfaultToken, HttpError } from './api';
 import {
-    getMemfault,
-    setAccessToken,
     setMemfaultError,
     setMemfaultLoading,
     setMemfaultSuccess,
     setProjects,
 } from './cloudEvaluateSlice';
-import { memfaultApi, resultOf, untracked } from './memfaultApi';
+import {
+    fetchOrganizations,
+    fetchProjects,
+    provisionAccount,
+} from './memfaultApi';
 import { reportEvaluateError } from './reportError';
-
-const { getOrganizations, getProjects, provisionAccount } =
-    memfaultApi.endpoints;
-
-// Fetches a new Memfault access token. A failure here (incl. 401) is surfaced
-// as an error — it does NOT end the users session. The session depends solely
-// on the myNordic/Entra tokens (auth.getIdToken / the shared auth state).
-const refreshMemfaultToken =
-    (): AppThunk<Promise<string>> => async dispatch => {
-        const idTokenRes = await auth.getIdToken();
-        if (!idTokenRes.status) {
-            throw new Error(idTokenRes.error);
-        }
-        const { accessToken } = await fetchMemfaultToken(idTokenRes.data);
-        dispatch(setAccessToken(accessToken));
-        return accessToken;
-    };
-
-// Runs a request with the stored access token; on 401 refreshes and retries once.
-export const withMemfaultToken =
-    <T>(request: (accessToken: string) => Promise<T>): AppThunk<Promise<T>> =>
-    async (dispatch, getState) => {
-        let token = getMemfault(getState()).accessToken;
-        if (!token) {
-            token = await dispatch(refreshMemfaultToken());
-        }
-        try {
-            return await request(token);
-        } catch (e) {
-            if (e instanceof HttpError && e.status === 401) {
-                const fresh = await dispatch(refreshMemfaultToken());
-                return request(fresh);
-            }
-            throw e;
-        }
-    };
 
 export const connectMemfault =
     (): AppThunk<Promise<void>> => async dispatch => {
         dispatch(setMemfaultLoading());
         try {
-            await resultOf(
-                dispatch(provisionAccount.initiate(undefined, untracked)),
-            );
+            await dispatch(provisionAccount());
 
-            const organizations = await resultOf(
-                dispatch(getOrganizations.initiate(undefined, untracked)),
-            );
+            const organizations = await dispatch(fetchOrganizations());
             if (organizations.length === 0) {
                 throw new Error('No organizations found for this account');
             }
-            const projects = await resultOf(
-                dispatch(
-                    getProjects.initiate(organizations[0].slug, untracked),
-                ),
+            const projects = await dispatch(
+                fetchProjects(organizations[0].slug),
             );
             dispatch(setMemfaultSuccess({ organizations, projects }));
         } catch (e) {
@@ -86,9 +44,7 @@ export const fetchProjectsForOrg =
     (orgSlug: string): AppThunk<Promise<void>> =>
     async dispatch => {
         try {
-            const projects = await resultOf(
-                dispatch(getProjects.initiate(orgSlug, untracked)),
-            );
+            const projects = await dispatch(fetchProjects(orgSlug));
             dispatch(setProjects({ projects }));
         } catch (e) {
             reportEvaluateError('Authenticate', e, 'select-org');

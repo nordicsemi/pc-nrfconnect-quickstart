@@ -56,8 +56,3 @@ export interface SymbolUploadUrl {
     uploadUrl: string;
     uploadToken: string;
 }
-
-export interface MemfaultToken {
-    accessToken: string;
-    expiresIn: number;
-}

@@ -7,10 +7,13 @@
 import { createStore } from '../../../../app/store';
 import { setAccessToken } from './cloudEvaluateSlice';
 import {
+    fetchCrashReport,
+    fetchOrganizations,
+    fetchProjectKey,
+    fetchProjects,
     getFinishedCrash,
-    memfaultApi,
-    resultOf,
-    untracked,
+    requestSymbolUploadUrl,
+    uploadSymbolBinary,
 } from './memfaultApi';
 import { exactFailures } from './test/failures';
 import { resetFakeAuth } from './test/fakeAuth';
@@ -30,7 +33,6 @@ jest.mock('@nordicsemiconductor/pc-nrfconnect-shared/ipc/auth', () =>
     jest.requireActual('./test/fakeAuth'),
 );
 
-const api = memfaultApi.endpoints;
 const project = { orgSlug: 'org-a', projectSlug: 'project-a' };
 const CRASH_REPORT_ERROR = 'Failed to fetch crash report from the cloud';
 
@@ -50,20 +52,19 @@ afterEach(() => {
     expect(server.unexpected).toEqual([]);
 });
 
-const getOrganizations = () =>
-    store.dispatch(api.getOrganizations.initiate(undefined, untracked));
-const getCrashReport = () =>
-    store.dispatch(api.getCrashReport.initiate('SN1', untracked));
+const getOrganizations = () => store.dispatch(fetchOrganizations());
+const getCrashReport = (signal?: AbortSignal) =>
+    store.dispatch(fetchCrashReport('SN1', signal));
 const upload = () =>
     store.dispatch(
-        api.uploadSymbolBinary.initiate(
-            { uploadUrl: UPLOAD_URL, bytes: new Uint8Array([1, 2]) },
-            untracked,
-        ),
+        uploadSymbolBinary({
+            uploadUrl: UPLOAD_URL,
+            bytes: new Uint8Array([1, 2]),
+        }),
     );
 
-const errorOf = async (request: { unwrap: () => Promise<unknown> }) => {
-    const error = await resultOf(request).catch(e => e);
+const errorOf = async (request: Promise<unknown>) => {
+    const error = await request.catch(e => e);
     expect(error).toBeInstanceOf(Error);
     return String(error);
 };
@@ -80,11 +81,9 @@ describe('errors', () => {
         expect(await errorOf(upload())).toBe(
             'Error: Failed to upload symbol file (500)',
         );
-        expect(
-            await errorOf(
-                store.dispatch(api.getProjectKey.initiate(project, untracked)),
-            ),
-        ).toBe('Error: No project key found for this project');
+        expect(await errorOf(store.dispatch(fetchProjectKey(project)))).toBe(
+            'Error: No project key found for this project',
+        );
     });
 
     it.each(exactFailures)(
@@ -107,25 +106,16 @@ describe('errors', () => {
     });
 
     it.each([
-        [
-            'organizations',
-            () => api.getOrganizations.initiate(undefined, untracked),
-        ],
-        ['projects', () => api.getProjects.initiate('org-a', untracked)],
-        ['projectKey', () => api.getProjectKey.initiate(project, untracked)],
-        [
-            'uploadUrl',
-            () => api.requestSymbolUploadUrl.initiate(project, untracked),
-        ],
-        ['crashReport', () => api.getCrashReport.initiate('SN1', untracked)],
-    ] as const)('tell if %s is a text', async (route, createRequest) => {
+        ['organizations', getOrganizations],
+        ['projects', () => store.dispatch(fetchProjects('org-a'))],
+        ['projectKey', () => store.dispatch(fetchProjectKey(project))],
+        ['uploadUrl', () => store.dispatch(requestSymbolUploadUrl(project))],
+        ['crashReport', () => getCrashReport()],
+    ] as const)('tell if %s is a text', async (route, send) => {
         jest.spyOn(console, 'error').mockImplementation();
         server.reply(route, { body: '<html>' });
 
-        const action = createRequest() as ReturnType<
-            typeof api.getOrganizations.initiate
-        >;
-        expect(await errorOf(store.dispatch(action))).toContain(
+        expect(await errorOf(send())).toContain(
             'Error: Expected an object, but received text',
         );
     });
@@ -157,7 +147,7 @@ describe('crash report', () => {
         const body = { status: 'processed', crash: rawCrash };
         server.reply('crashReport', { body });
 
-        expect(await resultOf(getCrashReport())).toEqual({
+        expect(await getCrashReport()).toEqual({
             status: 'processed',
             crash,
         });
@@ -173,23 +163,22 @@ describe('crash report', () => {
         expect(getFinishedCrash({ status, crash: null })).toBeNull();
     });
 
-    it.each(['baseline reply is pending', 'request was just started'])(
-        'can be aborted when the %s',
-        async situation => {
-            server.reply('crashReport', deferred<Reply>().promise);
-            const request = getCrashReport();
-            const error = resultOf(request).catch(e => e);
-            if (situation.includes('pending')) {
-                await new Promise(resolve => {
-                    setTimeout(resolve, 10);
-                });
-                expect(server.requests).toHaveLength(1);
-            }
-            request.abort();
+    it('is not affected by a signal which is aborted later', async () => {
+        const controller = new AbortController();
+        const report = await getCrashReport(controller.signal);
+        controller.abort();
 
-            expect(await error).toHaveProperty('name', 'AbortError');
-        },
-    );
+        expect(report).toEqual({ status: 'waiting', crash: null });
+    });
+
+    it('can be aborted right after the start', async () => {
+        server.reply('crashReport', deferred<Reply>().promise);
+        const controller = new AbortController();
+        const error = getCrashReport(controller.signal).catch(e => e);
+        controller.abort();
+
+        expect(await error).toHaveProperty('name', 'AbortError');
+    });
 });
 
 describe('store', () => {
@@ -197,8 +186,8 @@ describe('store', () => {
         server.reply('crashReport', { status: 500 });
         const before = store.getState().memfaultApi;
 
-        await resultOf(getOrganizations());
-        await resultOf(upload());
+        await getOrganizations();
+        await upload();
         await errorOf(getCrashReport());
 
         const { queries, mutations } = store.getState().memfaultApi;
@@ -212,8 +201,8 @@ describe('store', () => {
         const secondReply = deferred<Reply>();
         server.reply('organizations', firstReply.promise, secondReply.promise);
 
-        const first = resultOf(getOrganizations());
-        const second = resultOf(getOrganizations());
+        const first = getOrganizations();
+        const second = getOrganizations();
         secondReply.resolve({ body: { data: [org('b')] } });
         expect(await second).toEqual([org('b')]);
 

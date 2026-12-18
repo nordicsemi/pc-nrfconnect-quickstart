@@ -5,8 +5,10 @@
  */
 
 import describeError from '@nordicsemiconductor/pc-nrfconnect-shared/src/logging/describeError';
+import { type AnyAction, type ThunkAction } from '@reduxjs/toolkit';
 import { createApi } from '@reduxjs/toolkit/query/react';
 
+import { type AppThunk, type RootState } from '../../../../app/store';
 import {
     type ApiError,
     asObject,
@@ -23,6 +25,9 @@ import {
     type SoftwareVersion,
     type SymbolUploadUrl,
 } from './types';
+
+// eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- This is how RTK Query declares endpoints without an argument
+type NoArgument = void;
 
 interface ProjectId {
     orgSlug: string;
@@ -59,9 +64,6 @@ const mapCrash = ({
     ...rest
 }: RawCrash): CrashReport => ({ ...rest, capturedDate });
 
-// Always pass this to `initiate`, so that the store does not keep the results
-export const untracked = { track: false };
-
 // All endpoints are mutations, also those which only read. With queries,
 // simultaneous requests for the same data do not all get their own reply.
 // Using queries is a TODO in REFACTORING_NOTES.md.
@@ -69,7 +71,7 @@ export const memfaultApi = createApi({
     reducerPath: 'memfaultApi',
     baseQuery,
     endpoints: builder => ({
-        provisionAccount: builder.mutation<unknown, undefined>({
+        provisionAccount: builder.mutation<unknown, NoArgument>({
             query: () => ({
                 url: `${MYNORDIC_BASE}/me`,
                 method: 'POST',
@@ -78,7 +80,7 @@ export const memfaultApi = createApi({
             }),
         }),
 
-        getOrganizations: builder.mutation<Organization[], undefined>({
+        getOrganizations: builder.mutation<Organization[], NoArgument>({
             query: () => ({
                 url: '/organizations',
                 auth: 'memfaultToken',
@@ -266,19 +268,53 @@ export const getFinishedCrash = ({
 }: CrashReportResult): CrashReport | null =>
     status === 'processed' || status === 'symbolicated' ? crash : null;
 
+interface Endpoint<Arg, Result> {
+    initiate: (
+        arg: Arg,
+        options: { track: boolean },
+    ) => ThunkAction<
+        { unwrap: () => Promise<Result>; abort: () => void },
+        RootState,
+        unknown,
+        AnyAction
+    >;
+}
+
 /**
- * Waits for the result of a request. Failures are thrown as an `Error`, because
- * RTK Query itself throws plain objects.
+ * Turns an endpoint into a thunk which returns the result or throws an `Error`
  *
- * @param {object} request what dispatching `initiate` returned
- * @returns {Promise} the result
+ * @param {Endpoint} endpoint an endpoint of the API
+ * @returns {Function} creates the thunk from the argument of the endpoint and
+ * optionally a signal to abort the request
  */
-export const resultOf = async <T>(request: {
-    unwrap: () => Promise<T>;
-}): Promise<T> => {
-    try {
-        return await request.unwrap();
-    } catch (e) {
-        throw toError(e as ApiError);
-    }
-};
+const asThunk =
+    <Arg, Result>(endpoint: Endpoint<Arg, Result>) =>
+    (arg: Arg, signal?: AbortSignal): AppThunk<Promise<Result>> =>
+    async dispatch => {
+        signal?.throwIfAborted();
+
+        // Untracked, so that the store does not keep the result
+        const request = dispatch(endpoint.initiate(arg, { track: false }));
+        const abort = () => request.abort();
+        signal?.addEventListener('abort', abort, { once: true });
+        try {
+            return await request.unwrap();
+        } catch (e) {
+            // RTK Query throws plain objects
+            throw toError(e as ApiError);
+        } finally {
+            signal?.removeEventListener('abort', abort);
+        }
+    };
+
+const { endpoints } = memfaultApi;
+
+export const provisionAccount = asThunk(endpoints.provisionAccount);
+export const fetchOrganizations = asThunk(endpoints.getOrganizations);
+export const fetchProjects = asThunk(endpoints.getProjects);
+export const fetchProjectKey = asThunk(endpoints.getProjectKey);
+export const postRegisterDevice = asThunk(endpoints.registerDevice);
+export const requestSymbolUploadUrl = asThunk(endpoints.requestSymbolUploadUrl);
+export const uploadSymbolBinary = asThunk(endpoints.uploadSymbolBinary);
+export const finalizeSymbolFile = asThunk(endpoints.finalizeSymbolFile);
+export const fetchCrashReport = asThunk(endpoints.getCrashReport);

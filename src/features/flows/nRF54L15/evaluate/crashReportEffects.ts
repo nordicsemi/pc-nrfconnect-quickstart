@@ -5,12 +5,7 @@
  */
 
 import { type AppThunk } from '../../../../app/store';
-import {
-    getFinishedCrash,
-    memfaultApi,
-    resultOf,
-    untracked,
-} from './memfaultApi';
+import { fetchCrashReport, getFinishedCrash } from './memfaultApi';
 import { type CrashReport } from './types';
 
 const POLL_INTERVAL_MS = 5000;
@@ -28,31 +23,6 @@ const delay = (ms: number, signal: AbortSignal) =>
         signal.addEventListener('abort', onAbort, { once: true });
     });
 
-const fetchFinishedCrash =
-    (
-        deviceSerial: string,
-        signal: AbortSignal,
-    ): AppThunk<Promise<CrashReport | null>> =>
-    async dispatch => {
-        if (signal.aborted) {
-            throw new DOMException('Aborted', 'AbortError');
-        }
-
-        const request = dispatch(
-            memfaultApi.endpoints.getCrashReport.initiate(
-                deviceSerial,
-                untracked,
-            ),
-        );
-        const onAbort = () => request.abort();
-        signal.addEventListener('abort', onAbort, { once: true });
-        try {
-            return getFinishedCrash(await resultOf(request));
-        } finally {
-            signal.removeEventListener('abort', onAbort);
-        }
-    };
-
 // The crash that exists now (if any) is old; its date is the baseline for new crashes.
 export const fetchCrashBaseline =
     (
@@ -60,7 +30,8 @@ export const fetchCrashBaseline =
         signal: AbortSignal,
     ): AppThunk<Promise<string | null>> =>
     async dispatch => {
-        const crash = await dispatch(fetchFinishedCrash(deviceSerial, signal));
+        const report = await dispatch(fetchCrashReport(deviceSerial, signal));
+        const crash = getFinishedCrash(report);
         return crash ? crash.capturedDate : null;
     };
 
@@ -71,7 +42,8 @@ export const pollForNewCrash =
         signal: AbortSignal,
     ): AppThunk<Promise<CrashReport>> =>
     async dispatch => {
-        const crash = await dispatch(fetchFinishedCrash(deviceSerial, signal));
+        const report = await dispatch(fetchCrashReport(deviceSerial, signal));
+        const crash = getFinishedCrash(report);
 
         if (crash) {
             const isNew =

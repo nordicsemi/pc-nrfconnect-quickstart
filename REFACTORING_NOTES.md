@@ -6,6 +6,42 @@ fixed separately.
 
 All paths are relative to `src/features/flows/nRF54L15/evaluate/`.
 
+## TODO: manual test
+
+The automated tests fake the server, the sign-in and the device. So before
+releasing this, test it with a real nRF54L15 DK, the nRF Toolbox mobile app and
+a myNordic account:
+
+- [ ] Sign in. Organizations and projects are loaded.
+- [ ] Switch the organization. The projects of the new one are loaded.
+- [ ] Trigger a crash. It is shown, and a crash from before is not shown as new.
+- [ ] Register the device. It appears in nRF Cloud.
+- [ ] Go offline. An error is shown, and after going online again Retry works.
+- [ ] Sign out and sign in as another user. Only the data of that user is shown.
+
+### Suggestion: let an AI assistant do it through the dev port
+
+Start nRF Connect for Desktop with an open Chrome DevTools port. Then an AI
+assistant like Claude can connect to it, operate the app, and check the screens,
+the requests and the console. Quit the launcher before, then run (macOS):
+
+```bash
+npm run build:dev
+"/Applications/nRF Connect for Desktop.app/Contents/MacOS/nRF Connect for Desktop" --open-local-app pc-nrfconnect-quickstart --remote-debugging-port=9223
+```
+
+`http://localhost:9223/json` should then list the windows. 9223 is the port
+which the launcher uses in its own `app:debug` script. (Not tried yet)
+
+- The assistant can also simulate what is hard to cause by hand, like being
+  offline, an expired token (401) or an error of the server (500).
+- A person still has to sign in, press the buttons on the DK and use the mobile
+  app.
+- Registering changes the selected project in nRF Cloud, so use a test project.
+- While the port is open, every program on the computer can control the app and
+  use the signed-in session. Use a test account if possible, and quit the app
+  afterwards.
+
 ## Intended change
 
 - Replies are parsed according to their content type: JSON if it is JSON or
@@ -19,7 +55,7 @@ All paths are relative to `src/features/flows/nRF54L15/evaluate/`.
 
 Users do not notice these, they only concern the log and the error reports:
 
-- The stack trace of a failed request ends in `resultOf`, not in the function
+- The stack trace of a failed request ends in `asThunk`, not in the function
   which sent the request. RTK Query returns errors as plain objects, so a new
   `Error` has to be created.
 - If a reply lacks an expected field or is a text instead of an object, RTK

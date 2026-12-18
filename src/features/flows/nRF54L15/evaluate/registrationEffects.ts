@@ -20,19 +20,18 @@ import {
     getSelectedDeviceUnsafely,
 } from '../../../device/deviceSlice';
 import {
-    fetchProjectKey,
-    finalizeSymbolFile,
-    postRegisterDevice,
-    requestSymbolUploadUrl,
-    uploadSymbolBinary,
-} from './api';
-import { withMemfaultToken } from './authEffects';
-import {
     getDeviceInfo,
     getMemfault,
     setRegistration,
 } from './cloudEvaluateSlice';
 import { setDeviceProjectKey } from './device';
+import {
+    fetchProjectKey,
+    finalizeSymbolFile,
+    postRegisterDevice,
+    requestSymbolUploadUrl,
+    uploadSymbolBinary,
+} from './memfaultApi';
 import { reportEvaluateError } from './reportError';
 
 const HARDWARE_VERSION_FALLBACK = 'nrf54l15dk';
@@ -60,13 +59,13 @@ export const registerDevice =
             if (deviceInfo.status !== 'success' || !serialNumber) {
                 throw new Error('Missing device serial number');
             }
+            const project = {
+                orgSlug: selectedOrgSlug,
+                projectSlug: selectedProjectSlug,
+            };
 
             phase = 'get-project-key';
-            const projectKey = await dispatch(
-                withMemfaultToken(t =>
-                    fetchProjectKey(t, selectedOrgSlug, selectedProjectSlug),
-                ),
-            );
+            const projectKey = await dispatch(fetchProjectKey(project));
 
             phase = 'set-project-key';
             await setDeviceProjectKey(device, vComIndex, projectKey);
@@ -85,22 +84,14 @@ export const registerDevice =
                 }),
             );
             await dispatch(
-                withMemfaultToken(t =>
-                    postRegisterDevice(
-                        t,
-                        selectedOrgSlug,
-                        selectedProjectSlug,
-                        {
-                            deviceSerial: serialNumber,
-                            hardwareVersion:
-                                deviceInfo.hwVersion ??
-                                HARDWARE_VERSION_FALLBACK,
-                            nickname:
-                                getPersistedNickname(device.serialNumber) ||
-                                undefined,
-                        },
-                    ),
-                ),
+                postRegisterDevice({
+                    ...project,
+                    deviceSerial: serialNumber,
+                    hardwareVersion:
+                        deviceInfo.hwVersion ?? HARDWARE_VERSION_FALLBACK,
+                    nickname:
+                        getPersistedNickname(device.serialNumber) || undefined,
+                }),
             );
 
             phase = 'upload-symbols';
@@ -118,28 +109,18 @@ export const registerDevice =
                 );
                 const bytes = await fs.promises.readFile(elfPath);
                 const { uploadUrl, uploadToken } = await dispatch(
-                    withMemfaultToken(t =>
-                        requestSymbolUploadUrl(
-                            t,
-                            selectedOrgSlug,
-                            selectedProjectSlug,
-                        ),
-                    ),
+                    requestSymbolUploadUrl(project),
                 );
-                await uploadSymbolBinary(uploadUrl, bytes);
+                await dispatch(uploadSymbolBinary({ uploadUrl, bytes }));
                 await dispatch(
-                    withMemfaultToken(t =>
-                        finalizeSymbolFile(
-                            t,
-                            selectedOrgSlug,
-                            selectedProjectSlug,
-                            uploadToken,
-                            {
-                                version: deviceInfo.swVersion,
-                                softwareType: deviceInfo.swType,
-                            },
-                        ),
-                    ),
+                    finalizeSymbolFile({
+                        ...project,
+                        uploadToken,
+                        softwareVersion: {
+                            version: deviceInfo.swVersion,
+                            softwareType: deviceInfo.swType,
+                        },
+                    }),
                 );
             } else {
                 logger.warn('No ELF configured for symbol upload; skipping.');
