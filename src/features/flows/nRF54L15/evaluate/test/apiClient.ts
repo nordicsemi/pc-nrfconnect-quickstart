@@ -4,24 +4,19 @@
  * SPDX-License-Identifier: LicenseRef-Nordic-4-Clause
  */
 
-import { inMain as auth } from '@nordicsemiconductor/pc-nrfconnect-shared/ipc/auth';
 import fs from 'fs';
 
 import { createStore } from '../../../../../app/store';
-import {
-    fetchCrashBaseline,
-    fetchOrganizations,
-    fetchProjectKey,
-    fetchProjects,
-    finalizeSymbolFile,
-    postRegisterDevice,
-    provisionMyNordicAccount,
-    requestSymbolUploadUrl,
-    uploadSymbolBinary,
-} from '../api';
-import { withMemfaultToken } from '../authEffects';
 import { setAccessToken } from '../cloudEvaluateSlice';
+import {
+    getFinishedCrash,
+    memfaultApi,
+    resultOf,
+    untracked,
+} from '../memfaultApi';
 import { type RegisterDeviceParams, type SoftwareVersion } from '../types';
+
+const api = memfaultApi.endpoints;
 
 /**
  * The only place where the unit tests touch the implementation of the API. When
@@ -38,21 +33,24 @@ export const createApiClient = (accessToken?: string) => {
 
     return {
         getOrganizations: async () => {
-            const idToken = await auth.getIdToken();
-            if (!idToken.status) {
-                throw new Error(idToken.error);
-            }
-            await provisionMyNordicAccount(idToken.data);
-            return dispatch(withMemfaultToken(t => fetchOrganizations(t)));
+            await resultOf(
+                dispatch(api.provisionAccount.initiate(undefined, untracked)),
+            );
+            return resultOf(
+                dispatch(api.getOrganizations.initiate(undefined, untracked)),
+            );
         },
 
         getProjects: (orgSlug: string) =>
-            dispatch(withMemfaultToken(t => fetchProjects(t, orgSlug))),
+            resultOf(dispatch(api.getProjects.initiate(orgSlug, untracked))),
 
         getProjectKey: (orgSlug: string, projectSlug: string) =>
-            dispatch(
-                withMemfaultToken(t =>
-                    fetchProjectKey(t, orgSlug, projectSlug),
+            resultOf(
+                dispatch(
+                    api.getProjectKey.initiate(
+                        { orgSlug, projectSlug },
+                        untracked,
+                    ),
                 ),
             ),
 
@@ -61,9 +59,12 @@ export const createApiClient = (accessToken?: string) => {
             projectSlug: string,
             params: RegisterDeviceParams,
         ) =>
-            dispatch(
-                withMemfaultToken(t =>
-                    postRegisterDevice(t, orgSlug, projectSlug, params),
+            resultOf(
+                dispatch(
+                    api.registerDevice.initiate(
+                        { orgSlug, projectSlug, ...params },
+                        untracked,
+                    ),
                 ),
             ),
 
@@ -73,29 +74,38 @@ export const createApiClient = (accessToken?: string) => {
             elfPath: string,
             softwareVersion?: SoftwareVersion,
         ) => {
+            const project = { orgSlug, projectSlug };
             const bytes = await fs.promises.readFile(elfPath);
-            const { uploadUrl, uploadToken } = await dispatch(
-                withMemfaultToken(t =>
-                    requestSymbolUploadUrl(t, orgSlug, projectSlug),
+            const { uploadUrl, uploadToken } = await resultOf(
+                dispatch(
+                    api.requestSymbolUploadUrl.initiate(project, untracked),
                 ),
             );
-            await uploadSymbolBinary(uploadUrl, bytes);
-            await dispatch(
-                withMemfaultToken(t =>
-                    finalizeSymbolFile(
-                        t,
-                        orgSlug,
-                        projectSlug,
-                        uploadToken,
-                        softwareVersion,
+            await resultOf(
+                dispatch(
+                    api.uploadSymbolBinary.initiate(
+                        { uploadUrl, bytes },
+                        untracked,
+                    ),
+                ),
+            );
+            await resultOf(
+                dispatch(
+                    api.finalizeSymbolFile.initiate(
+                        { ...project, uploadToken, softwareVersion },
+                        untracked,
                     ),
                 ),
             );
         },
 
         // Returns the date of the newest finished crash
-        getCrashBaseline: (deviceSerial: string) =>
-            fetchCrashBaseline(deviceSerial, new AbortController().signal),
+        getCrashBaseline: async (deviceSerial: string) => {
+            const report = await resultOf(
+                dispatch(api.getCrashReport.initiate(deviceSerial, untracked)),
+            );
+            return getFinishedCrash(report)?.capturedDate ?? null;
+        },
     };
 };
 

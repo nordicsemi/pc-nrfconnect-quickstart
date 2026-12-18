@@ -8,13 +8,7 @@ import { inMain as auth } from '@nordicsemiconductor/pc-nrfconnect-shared/ipc/au
 import describeError from '@nordicsemiconductor/pc-nrfconnect-shared/src/logging/describeError';
 
 import { type AppThunk } from '../../../../app/store';
-import {
-    fetchMemfaultToken,
-    fetchOrganizations,
-    fetchProjects,
-    HttpError,
-    provisionMyNordicAccount,
-} from './api';
+import { fetchMemfaultToken, HttpError } from './api';
 import {
     getMemfault,
     setAccessToken,
@@ -23,7 +17,11 @@ import {
     setMemfaultSuccess,
     setProjects,
 } from './cloudEvaluateSlice';
+import { memfaultApi, resultOf, untracked } from './memfaultApi';
 import { reportEvaluateError } from './reportError';
+
+const { getOrganizations, getProjects, provisionAccount } =
+    memfaultApi.endpoints;
 
 // Fetches a new Memfault access token. A failure here (incl. 401) is surfaced
 // as an error — it does NOT end the users session. The session depends solely
@@ -62,20 +60,20 @@ export const connectMemfault =
     (): AppThunk<Promise<void>> => async dispatch => {
         dispatch(setMemfaultLoading());
         try {
-            const idTokenRes = await auth.getIdToken();
-            if (!idTokenRes.status) {
-                throw new Error(idTokenRes.error);
-            }
-            await provisionMyNordicAccount(idTokenRes.data);
+            await resultOf(
+                dispatch(provisionAccount.initiate(undefined, untracked)),
+            );
 
-            const organizations = await dispatch(
-                withMemfaultToken(t => fetchOrganizations(t)),
+            const organizations = await resultOf(
+                dispatch(getOrganizations.initiate(undefined, untracked)),
             );
             if (organizations.length === 0) {
                 throw new Error('No organizations found for this account');
             }
-            const projects = await dispatch(
-                withMemfaultToken(t => fetchProjects(t, organizations[0].slug)),
+            const projects = await resultOf(
+                dispatch(
+                    getProjects.initiate(organizations[0].slug, untracked),
+                ),
             );
             dispatch(setMemfaultSuccess({ organizations, projects }));
         } catch (e) {
@@ -88,8 +86,8 @@ export const fetchProjectsForOrg =
     (orgSlug: string): AppThunk<Promise<void>> =>
     async dispatch => {
         try {
-            const projects = await dispatch(
-                withMemfaultToken(t => fetchProjects(t, orgSlug)),
+            const projects = await resultOf(
+                dispatch(getProjects.initiate(orgSlug, untracked)),
             );
             dispatch(setProjects({ projects }));
         } catch (e) {

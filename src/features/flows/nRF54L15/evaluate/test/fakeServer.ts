@@ -8,6 +8,8 @@ export interface Reply {
     status?: number;
     /** Strings are sent as they are, everything else is sent as JSON. */
     body?: unknown;
+    /** By default HTML for strings, JSON for everything else. Null for none. */
+    contentType?: string | null;
 }
 
 type ReplySource =
@@ -100,20 +102,30 @@ const happyReplies = (): Record<RouteName, ReplySource[]> => ({
     crashReport: [{ body: { status: 'waiting', crash: null } }],
 });
 
-const toResponse = ({ status = 200, body }: Reply) => {
+const toResponse = ({ status = 200, body, contentType }: Reply) => {
     if (body === undefined) {
         return new Response(null, { status });
     }
-    return typeof body === 'string'
-        ? new Response(body, {
-              status,
-              headers: { 'Content-Type': 'text/html' },
-          })
-        : new Response(JSON.stringify(body), {
-              status,
-              headers: { 'Content-Type': 'application/json' },
-          });
+    const isText = typeof body === 'string';
+    const response = new Response(isText ? body : JSON.stringify(body), {
+        status,
+        headers: {
+            'Content-Type':
+                contentType ?? (isText ? 'text/html' : 'application/json'),
+        },
+    });
+    if (contentType === null) {
+        response.headers.delete('Content-Type');
+    }
+    return response;
 };
+
+// Without this, parsing happens outside of the Jest sandbox and leads to errors
+// which are not an `instanceof Error` inside of it
+const parseInSandbox = (response: Response) =>
+    Object.assign(response, {
+        json: async () => JSON.parse(await response.text()),
+    });
 
 export const networkError = () => new TypeError('Failed to fetch');
 
@@ -184,9 +196,10 @@ export const startFakeServer = () => {
         ]);
 
         if (reply instanceof Error) {
-            throw reply;
+            // A new one each time, because reporting an error changes it
+            throw new TypeError(reply.message);
         }
-        return toResponse(reply);
+        return parseInSandbox(toResponse(reply));
     };
 
     return {

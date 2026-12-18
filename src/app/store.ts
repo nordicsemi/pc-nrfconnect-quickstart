@@ -18,6 +18,7 @@ import {
 import steps from '../common/steps/stepReducers';
 import device from '../features/device/deviceSlice';
 import flowProgress from '../features/flow/flowSlice';
+import { memfaultApi } from '../features/flows/nRF54L15/evaluate/memfaultApi';
 import flows from '../features/flows/reducers';
 
 const ifBuiltForDevelopment = <X>(value: X) =>
@@ -30,6 +31,7 @@ export const createStore = () =>
             flowProgress,
             steps,
             flows,
+            [memfaultApi.reducerPath]: memfaultApi.reducer,
         },
         devTools: {
             maxAge: ifBuiltForDevelopment(100),
@@ -38,7 +40,7 @@ export const createStore = () =>
         middleware: getDefaultMiddleware =>
             getDefaultMiddleware({
                 serializableCheck: false,
-            }),
+            }).concat(memfaultApi.middleware),
     });
 
 export const store = createStore();

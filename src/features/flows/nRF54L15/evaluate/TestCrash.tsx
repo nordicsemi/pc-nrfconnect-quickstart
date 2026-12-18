@@ -17,7 +17,6 @@ import { useAppDispatch, useAppSelector } from '../../../../app/store';
 import { Back } from '../../../../common/Back';
 import Main from '../../../../common/Main';
 import { Next, Skip } from '../../../../common/Next';
-import { fetchCrashBaseline, pollForNewCrash } from './api';
 import {
     getCrashReport,
     getCrashReportBaselineDate,
@@ -27,6 +26,7 @@ import {
     setCrashReport,
     setCrashReportBaselineDate,
 } from './cloudEvaluateSlice';
+import { fetchCrashBaseline, pollForNewCrash } from './crashReportEffects';
 import { fetchDeviceInfo } from './deviceInfoEffects';
 import { reportEvaluateError } from './reportError';
 
@@ -64,7 +64,7 @@ export default ({ vComIndex }: { vComIndex: number }) => {
 
         if (crashReportBaselineDate === undefined) {
             // First establish the baseline: whatever crash exists now is old.
-            fetchCrashBaseline(serialNumber, controller.signal)
+            dispatch(fetchCrashBaseline(serialNumber, controller.signal))
                 .then(b => dispatch(setCrashReportBaselineDate(b)))
                 .catch(e => {
                     pause();
@@ -75,10 +75,12 @@ export default ({ vComIndex }: { vComIndex: number }) => {
                     setError(describeError(e));
                 });
         } else {
-            pollForNewCrash(
-                serialNumber,
-                crashReportBaselineDate,
-                controller.signal,
+            dispatch(
+                pollForNewCrash(
+                    serialNumber,
+                    crashReportBaselineDate,
+                    controller.signal,
+                ),
             )
                 .then(crash => {
                     dispatch(setCrashReport(crash));
