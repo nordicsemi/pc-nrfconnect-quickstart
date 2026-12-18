@@ -23,22 +23,25 @@ import flows from '../features/flows/reducers';
 const ifBuiltForDevelopment = <X>(value: X) =>
     process.env.NODE_ENV === 'development' ? value : undefined;
 
-export const store = configureStore({
-    reducer: {
-        device,
-        flowProgress,
-        steps,
-        flows,
-    },
-    devTools: {
-        maxAge: ifBuiltForDevelopment(100),
-        serialize: ifBuiltForDevelopment(true),
-    },
-    middleware: getDefaultMiddleware =>
-        getDefaultMiddleware({
-            serializableCheck: false,
-        }),
-});
+export const createStore = () =>
+    configureStore({
+        reducer: {
+            device,
+            flowProgress,
+            steps,
+            flows,
+        },
+        devTools: {
+            maxAge: ifBuiltForDevelopment(100),
+            serialize: ifBuiltForDevelopment(true),
+        },
+        middleware: getDefaultMiddleware =>
+            getDefaultMiddleware({
+                serializableCheck: false,
+            }),
+    });
+
+export const store = createStore();
 
 export type RootState = ReturnType<typeof store.getState>;
 export type AppDispatch = typeof store.dispatch;
