@@ -8,12 +8,9 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 import { type RootState } from '../../../../app/store';
 import { setChoice } from '../../../device/deviceSlice';
-import {
-    type AsyncStatus,
-    type CrashReport,
-    type Organization,
-    type Project,
-} from './types';
+import { resetMemfault } from '../../../memfault/memfaultSlice';
+import { type CrashReport } from '../../../memfault/types';
+import { type AsyncStatus } from './types';
 
 export enum CloudSubStep {
     ESTABLISH_CONNECTION,
@@ -62,19 +59,13 @@ interface RegistrationState {
 }
 
 interface MemfaultState {
-    status: AsyncStatus;
-    accessToken?: string;
-    organizations: Organization[];
-    projects: Project[];
-    selectedOrgSlug?: string;
-    selectedProjectSlug?: string;
-    message?: string;
+    selectedOrgSlug: string | undefined;
+    selectedProjectSlug: string | undefined;
 }
 
 const initialMemfault: MemfaultState = {
-    status: 'idle',
-    organizations: [],
-    projects: [],
+    selectedOrgSlug: undefined,
+    selectedProjectSlug: undefined,
 };
 
 interface State {
@@ -90,11 +81,7 @@ const initialState: State = {
     subStep: CloudSubStep.ESTABLISH_CONNECTION,
     deviceInfo: { status: 'idle' },
     registration: { status: 'idle' },
-    memfault: {
-        status: 'idle',
-        organizations: [],
-        projects: [],
-    },
+    memfault: initialMemfault,
 };
 
 const slice = createSlice({
@@ -142,41 +129,6 @@ const slice = createSlice({
         ) => {
             state.registration = payload;
         },
-        setMemfaultLoading: state => {
-            state.memfault.status = 'loading';
-            state.memfault.message = undefined;
-        },
-        setMemfaultError: (state, { payload }: PayloadAction<string>) => {
-            state.memfault.status = 'error';
-            state.memfault.message = payload;
-        },
-        setMemfaultSuccess: (
-            state,
-            {
-                payload,
-            }: PayloadAction<{
-                organizations: Organization[];
-                projects: Project[];
-            }>,
-        ) => {
-            state.memfault.status = 'success';
-            state.memfault.message = undefined;
-            state.memfault.organizations = payload.organizations;
-            state.memfault.projects = payload.projects;
-        },
-        setAccessToken: (state, { payload }: PayloadAction<string>) => {
-            state.memfault.accessToken = payload;
-        },
-        setProjects: (
-            state,
-            {
-                payload,
-            }: PayloadAction<{
-                projects: Project[];
-            }>,
-        ) => {
-            state.memfault.projects = payload.projects;
-        },
         setSelectedOrgSlug: (state, { payload }: PayloadAction<string>) => {
             if (state.memfault.selectedOrgSlug !== payload) {
                 state.registration = { status: 'idle' };
@@ -189,16 +141,15 @@ const slice = createSlice({
             }
             state.memfault.selectedProjectSlug = payload;
         },
-
-        resetMemfault: state => {
-            state.memfault = initialMemfault;
-            state.registration = { status: 'idle' };
-        },
         reset: () => initialState,
     },
     extraReducers: builder => {
         // Resets when device or FW are changed.
         builder.addCase(setChoice, () => initialState);
+        builder.addCase(resetMemfault, state => {
+            state.memfault = initialMemfault;
+            state.registration = { status: 'idle' };
+        });
     },
 });
 
@@ -212,14 +163,8 @@ export const {
     setCrashReportBaselineDate,
     setCrashReport,
     setRegistration,
-    setMemfaultLoading,
-    setAccessToken,
-    setMemfaultError,
-    setMemfaultSuccess,
-    setProjects,
     setSelectedOrgSlug,
     setSelectedProjectSlug,
-    resetMemfault,
     reset,
 } = slice.actions;
 

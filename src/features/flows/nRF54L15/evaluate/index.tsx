@@ -10,13 +10,13 @@ import { inMain as auth } from '@nordicsemiconductor/pc-nrfconnect-shared/ipc/au
 
 import { useAppDispatch, useAppSelector } from '../../../../app/store';
 import telemetryThunk from '../../../flow/telemetryThunk';
+import { endMemfaultSession } from '../../../memfault/memfaultApi';
 import Authenticate from './Authenticate';
 import {
     CloudSubStep,
     cloudSubStepTelemetryName,
     getDeviceInfo,
     getSubStep,
-    resetMemfault,
     setSubStep,
 } from './cloudEvaluateSlice';
 import { fetchDeviceInfo } from './deviceInfoEffects';
@@ -44,7 +44,7 @@ export default ({ vComIndex }: { vComIndex: number }) => {
     useEffect(() => {
         auth.registerOnStateChanged(state => {
             if (state.status === 'signedOut') {
-                dispatch(resetMemfault());
+                dispatch(endMemfaultSession());
                 if (subStepRef.current === CloudSubStep.DEVICE_REGISTRATION) {
                     dispatch(setSubStep(CloudSubStep.AUTHENTICATE));
                 }

@@ -57,9 +57,7 @@ export default ({ vComIndex }: { vComIndex: number }) => {
     const successMessageRef = useRef<HTMLDivElement>(null);
 
     const hasAuth =
-        !!memfault.accessToken &&
-        !!memfault.selectedOrgSlug &&
-        !!memfault.selectedProjectSlug;
+        !!memfault.selectedOrgSlug && !!memfault.selectedProjectSlug;
     const hasSn = deviceInfo.status === 'success' && !!deviceInfo.serialNumber;
 
     // Authenticated, but no SN yet
