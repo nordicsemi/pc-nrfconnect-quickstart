@@ -66,9 +66,6 @@ export default ({
             footer={<SubStepFooter disabled={!isProjectSelected} />}
             noScrollBar
         >
-            {!projects && (
-                <Loading label="Loading organizations and projects…" />
-            )}
             <div className="tw-flex tw-flex-row tw-gap-2">
                 <SlugDropdown
                     label="Organization"
@@ -83,6 +80,9 @@ export default ({
                     select={setSelectedProjectSlug}
                 />
             </div>
+            {!projects && (
+                <Loading label="Loading organizations and projects…" />
+            )}
             {projects?.length === 0 && (
                 <p className="tw-text-xs">{NO_PROJECTS}</p>
             )}
