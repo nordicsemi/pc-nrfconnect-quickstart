@@ -7,7 +7,6 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 import { type RootState } from '../../app/store';
-import { setChoice } from '../device/deviceSlice';
 
 interface State {
     accessToken: string | undefined;
@@ -28,10 +27,6 @@ const slice = createSlice({
         // Flows which store data of the session should also handle this action
         // in their own slice.
         resetMemfault: () => initialState,
-    },
-    extraReducers: builder => {
-        // Resets when device or FW are changed.
-        builder.addCase(setChoice, () => initialState);
     },
 });
 
