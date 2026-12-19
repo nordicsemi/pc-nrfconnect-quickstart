@@ -229,7 +229,11 @@ it('starts from the beginning after choosing other firmware', async () => {
     expect(subStep()).toBe(CloudSubStep.ESTABLISH_CONNECTION);
     expect(getDeviceInfo(store.getState()).status).toBe('idle');
     expect(getCrashReport(store.getState())).toBeUndefined();
-    expectNoSession();
+    expect(getRegistration(store.getState()).status).toBe('idle');
+    expect(getMemfault(store.getState())).toEqual({
+        selectedOrgSlug: undefined,
+        selectedProjectSlug: undefined,
+    });
 });
 
 it('can register again after choosing other firmware', async () => {

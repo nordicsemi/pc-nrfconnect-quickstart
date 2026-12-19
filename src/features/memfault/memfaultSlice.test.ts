@@ -26,10 +26,10 @@ it('resetMemfault removes the access token', () => {
     expect(getAccessToken(store.getState())).toBeUndefined();
 });
 
-it('choosing other firmware removes the access token', () => {
+it('choosing other firmware keeps the access token', () => {
     const store = signedInStore();
     store.dispatch(setChoice({ name: 'other' } as Choice));
-    expect(getAccessToken(store.getState())).toBeUndefined();
+    expect(getAccessToken(store.getState())).toBe('token');
 });
 
 it('resetting all flows removes the access token', () => {
