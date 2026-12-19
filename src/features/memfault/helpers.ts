@@ -24,8 +24,8 @@ export const customError = (error: string): Result<never> => ({
     error: { status: 'CUSTOM_ERROR', error },
 });
 
-// RTK parses before it checks the status, so a reply which is not JSON, e.g. XML
-// from the file storage, has its status in `originalStatus`
+// RTK parses response before it checks the status code
+// not sure if we hit this, but should be a good safeguard to keep anyway
 export const getHttpStatus = (error: FetchBaseQueryError) =>
     error.status === 'PARSING_ERROR' ? error.originalStatus : error.status;
 
@@ -40,13 +40,7 @@ export const describeFetchError = (
         : `${message}: ${(error as { error: string }).error}`;
 };
 
-/**
- * Wraps a base query, so that its errors only consist of a message which tells
- * what failed. Nobody else needs to know the structure of RTK errors.
- *
- * @param {BaseQueryFn} query the base query to wrap
- * @returns {BaseQueryFn} a base query which needs an `errorMessage` per request
- */
+// Wraps a base query, so that its errors only tells what failed.
 export const withErrorMessage =
     (
         query: BaseQueryFn<AuthRequest, unknown, FetchBaseQueryError>,
@@ -78,12 +72,6 @@ export const mapCrash = ({
     ...rest
 }: RawCrash): CrashReport => ({ ...rest, capturedDate });
 
-/**
- * Returns the crash, if the cloud has finished processing it
- *
- * @param {CrashReportResult} report the report from the cloud
- * @returns {CrashReport | null} the crash or null
- */
 export const getFinishedCrash = ({
     status,
     crash,
