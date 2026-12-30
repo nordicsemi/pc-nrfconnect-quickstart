@@ -150,6 +150,7 @@ const learnConfig = [
             'Read the board documentation for the host and modem UART mapping, control signals, and supported features.',
         link: {
             label: 'nRF93M1 DK',
+            // TODO: Update the link; to be provided
             href: 'https://nrfconnectdocs.nordicsemi.com/ncs/latest/zephyr/boards/nordic/nrf93m1dk/doc/index.html',
         },
     },
