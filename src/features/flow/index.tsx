@@ -5,17 +5,13 @@
  */
 
 import React, { useEffect, useLayoutEffect } from 'react';
-import {
-    deviceInfo,
-    logger,
-    telemetry,
-} from '@nordicsemiconductor/pc-nrfconnect-shared';
+import { logger, telemetry } from '@nordicsemiconductor/pc-nrfconnect-shared';
 
 import { useAppDispatch, useAppSelector } from '../../app/store';
 import { allReset } from '../../common/steps/stepReducers';
 import { getSelectedDevice } from '../device/deviceSlice';
 import type { Flow } from '../flows';
-import flows from '../flows';
+import getDeviceFlow from '../flows/getDeviceFlow';
 import { allReset as flowsAllReset } from '../flows/reducers';
 import Connect from './connect';
 import Finish from './finish';
@@ -48,21 +44,20 @@ const useLogSteps = () => {
 const Flow = () => {
     const dispatch = useAppDispatch();
     const device = useAppSelector(getSelectedDevice);
-    const deviceName = device && deviceInfo(device).name;
-    const validFlow = deviceName && !!flows[deviceName];
+    const deviceFlow = device && getDeviceFlow(device);
     const currentStepIndex = useAppSelector(getCurrentStepIndex);
     const [flowWithFinish, setFlowWithFinish] = React.useState<Flow[]>([]);
 
     useEffect(() => {
-        if (validFlow && !flowWithFinish.length) {
-            const newFlow = [...flows[deviceName], Finish()];
+        if (deviceFlow && !flowWithFinish.length) {
+            const newFlow = [...deviceFlow, Finish()];
 
             dispatch(allReset());
             dispatch(flowsAllReset());
             setFlowWithFinish(newFlow);
             dispatch(setFlow(newFlow.map(f => f.name)));
         }
-    }, [validFlow, flowWithFinish, deviceName, dispatch]);
+    }, [deviceFlow, flowWithFinish, dispatch]);
 
     const Step =
         currentStepIndex >= 0
