@@ -14,13 +14,10 @@ import Program from '../../../../common/steps/Program';
 import Rename from '../../../../common/steps/Rename';
 import { type Choice, SDKType } from '../../../device/deviceSlice';
 import { nrfCloud } from '../../learnConfig';
-import {
-    checkModemFirmwareVersion,
-    onCancel,
-    program93ModemFirmware,
-} from '../93ModemFirmwareUpgrade';
+import { onCancel } from '../93ModemFirmwareUpgrade';
 import CustomEvaluate from '../Evaluate';
 import SIM from '../SIM';
+import { checkModemFirmware, updateModemFirmware } from './modemFirmwareUpdate';
 
 const infoConfig = {
     title: 'LTE Cat 1 bis, host and modem',
@@ -48,6 +45,9 @@ const programConfig = [
                     type: 'program',
                     firmware: {
                         coreLabel: 'nRF54',
+                        // TODO: Replace with a modem bypass build for the nRF54LM20.
+                        // This file is built for the nRF54L15 host on PCA10232
+                        // (nrf93m1dk@0.3.0/nrf54l15/cpuapp).
                         file: 'nrf93m1dk_modem_bypass.hex',
                         link: {
                             label: 'Modem bypass',
@@ -60,22 +60,20 @@ const programConfig = [
                 },
                 {
                     type: 'wait',
-                    durationMs: 3000,
+                    // todo: check if can be lower; 6000 = 3000 as it was plus 3000 from checkModemFirmwareVersion() setTimeout inside it (runAfterDelay)
+                    durationMs: 6000,
                 },
                 {
                     type: 'custom',
                     displayInfo: {
                         title: 'nRF93M1',
                         link: {
-                            label: 'Modem Firmware v1.5.0',
+                            label: 'Modem Firmware v2.1.0',
                             href: 'https://www.nordicsemi.com/Products/Development-hardware/nRF93M1-DK',
                         },
                     },
-                    run: checkModemFirmwareVersion('1.5.0', 1, 'LINE'),
-                    onConfirm: program93ModemFirmware(
-                        'mfw_nrf93m1_update_from_1.4.1_to_1.5.0.bin',
-                        1,
-                    ),
+                    run: checkModemFirmware,
+                    onConfirm: updateModemFirmware,
                     onCancel,
                 },
             ],
@@ -176,6 +174,7 @@ export default [
     Rename(),
     Program(programConfig),
     Verify(verificationConfig),
+    // TODO: must have new content; to be provided
     SIM(),
     Evaluate(evaluationConfig),
     Learn(learnConfig),

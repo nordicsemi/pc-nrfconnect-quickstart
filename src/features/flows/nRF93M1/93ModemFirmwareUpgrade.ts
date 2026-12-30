@@ -23,6 +23,48 @@ import { type DeviceWithSerialnumber } from '../../device/deviceLib';
 
 const MINIMUM_VERSION_TO_UPDATE = '1.4.0';
 
+export const communicationError = () =>
+    setError({
+        icon: 'mdi-flash-alert-outline',
+        text: 'Failed to communicate with the device',
+    });
+
+export const confirmUpdate = () =>
+    showConfirmDialog(
+        'Downgrading is not possible after programming the modem firmware. Do you want to continue?',
+    );
+
+export const upToDateNote = (version: string) =>
+    addNote({
+        title: 'Correct Firmware Version',
+        content: `Device is up-to-date with the modem firmware version ${version}`,
+    });
+
+export const readModemVersion = async (
+    device: DeviceWithSerialnumber,
+    vComIndex: number,
+    mode: 'SHELL' | 'LINE',
+) => {
+    const port = device.serialPorts?.[vComIndex]?.comName;
+    if (!port) return undefined;
+
+    try {
+        const [version] = await sendATCommands(
+            [
+                {
+                    command: 'AT+CGMR',
+                    responseRegex: '.*(\\d+\\.\\d+\\.\\d+).*',
+                },
+            ],
+            port,
+            mode,
+        );
+        return version;
+    } catch {
+        return undefined;
+    }
+};
+
 export const program93ModemFirmware =
     (file: string, vComIndex: number) =>
     (device: DeviceWithSerialnumber): AppThunk<Promise<void>> =>
@@ -73,41 +115,27 @@ export const checkModemFirmwareVersion =
     dispatch => {
         const port = device.serialPorts?.[vComIndex].comName;
         if (!port) {
-            dispatch(
-                setError({
-                    icon: 'mdi-flash-alert-outline',
-                    text: 'Failed to communicate with the device',
-                }),
-            );
+            dispatch(communicationError());
             return;
         }
 
         dispatch(setProgrammingProgress(10));
 
         const runAfterDelay = async () => {
-            const res = await sendATCommands(
-                [
-                    {
-                        command: 'AT+CGMR',
-                        responseRegex: '.*(\\d+\\.\\d+\\.\\d+).*',
-                    },
-                ],
-                port,
+            const currentVersion = await readModemVersion(
+                device,
+                vComIndex,
                 mode,
-            ).catch(() => undefined);
+            );
 
-            if (res?.length === 1 && res[0]) {
-                if (semver.compare(res[0], version) >= 0) {
+            if (currentVersion) {
+                if (semver.compare(currentVersion, version) >= 0) {
                     dispatch(skipProgrammingAction());
-                    dispatch(
-                        addNote({
-                            title: 'Correct Firmware Version',
-                            content: `Device is up-to-date with the modem firmware version ${res[0]}`,
-                        }),
-                    );
+                    dispatch(upToDateNote(currentVersion));
                     dispatch(runNextProgrammingAction(device));
                 } else if (
-                    semver.compare(res[0], MINIMUM_VERSION_TO_UPDATE) <= 0
+                    semver.compare(currentVersion, MINIMUM_VERSION_TO_UPDATE) <=
+                    0
                 )
                     dispatch(
                         setError({
@@ -115,19 +143,9 @@ export const checkModemFirmwareVersion =
                             text: `The modem firmware is older than v${MINIMUM_VERSION_TO_UPDATE} and cannot be updated.`,
                         }),
                     );
-                else
-                    dispatch(
-                        showConfirmDialog(
-                            `Downgrading is not possible after programming the modem firmware. Do you want to continue?`,
-                        ),
-                    );
+                else dispatch(confirmUpdate());
             } else {
-                dispatch(
-                    setError({
-                        icon: 'mdi-flash-alert-outline',
-                        text: 'Failed to communicate with the device',
-                    }),
-                );
+                dispatch(communicationError());
             }
         };
 
