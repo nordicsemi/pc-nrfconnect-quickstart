@@ -132,7 +132,7 @@ const learnConfig = [
             'Look up every AT command the nRF93M1 supports for network control, location, and nRF Cloud services.',
         link: {
             label: 'nRF93M1 Command Reference Guide',
-            href: 'https://www.nordicsemi.com/-/media/Software-and-other-downloads/Product-Briefs/nrf93m1_cellular_at_commands_v0.9.pdf',
+            href: 'https://docs.nordicsemi.com/r/bundle/ref_at_commands_nrf93m1/page/ref/at_commands_93/intro.html',
         },
     },
     {
