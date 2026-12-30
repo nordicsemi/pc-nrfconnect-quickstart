@@ -7,7 +7,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
     classNames,
-    deviceInfo,
     getPersistedNickname,
     logger,
 } from '@nordicsemiconductor/pc-nrfconnect-shared';
@@ -23,11 +22,11 @@ import {
     getSelectedDevice,
     selectDevice,
 } from '../../device/deviceSlice';
-import flows from '../../flows';
+import getDeviceFlow from '../../flows/getDeviceFlow';
 import { setIsConnectVisible } from '../flowSlice';
 
 const isSupportedDevice = (device: DeviceWithSerialnumber) =>
-    !!flows[deviceInfo(device).name || ''];
+    !!getDeviceFlow(device);
 
 let firstTime = true;
 export default () => {

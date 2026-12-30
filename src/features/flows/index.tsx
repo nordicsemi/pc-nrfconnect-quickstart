@@ -28,6 +28,8 @@ export interface Flow {
     component: React.FC;
 }
 
+type FlowsByPca = Partial<Record<string, Flow[]>>;
+
 export default {
     [NRF52840.device]: NRF52840.flow,
     [NRF52833.device]: NRF52833.flow,
@@ -44,5 +46,5 @@ export default {
     [NRF54LV10.device]: NRF54LV10.flow,
     [NRF54LS05.device]: NRF54LS05.flow,
     [THINGY91X.device]: THINGY91X.flow,
-    [NRF93M1.device]: NRF93M1.flow,
-} as Record<string, Flow[]>;
+    [NRF93M1.device]: NRF93M1.flowsByPca,
+} as Partial<Record<string, Flow[] | FlowsByPca>>;
